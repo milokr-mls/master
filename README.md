@@ -1,7 +1,6 @@
 # Exploring Machine Learning Methodologies and their Translation to the Wetlab in Structural Biology and Structure Based Drug Design
 Master Thesis by Milo Krömer 🔬
 
-<img src="pictures/banner.jpg" alt="Project banner" width="100%">
 
 This Repo contains code and data resources related to the Masters thesis done at the University of Hamburg and the Center for Free Electron Laser Science (CFEL) 
 
@@ -19,4 +18,5 @@ What is in here:
 
 
 
+<img src="Resources/banner.jpg" alt="Project banner" width="100%">
 
