@@ -1,0 +1,3204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chromatogram Studio for ÄKTA results</title>
+<style>
+:root {
+  --paper: #eceef1;
+  --sheet: #fbfbfc;
+  --sheet-2: #f2f3f5;
+  --ink: #1e252d;
+  --ink-2: #3b4450;
+  --muted: #5f6874;
+  --rule: #d6dae0;
+  --rule-strong: #b8bec7;
+  --hover: #e5e8ec;
+  --sel: #1e252d;
+  --sel-ink: #fbfbfc;
+  --danger: #a3261e;
+  --font-ui: "Bahnschrift", "DIN Alternate", "Barlow", "Segoe UI", system-ui, -apple-system, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #131719; --sheet: #1a1f24; --sheet-2: #20262c; --ink: #e6e9ec; --ink-2: #c3c9d0;
+    --muted: #96a0ab; --rule: #2b3239; --rule-strong: #3b444e; --hover: #252c33;
+    --sel: #e6e9ec; --sel-ink: #131719; --danger: #ff8a80; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #131719; --sheet: #1a1f24; --sheet-2: #20262c; --ink: #e6e9ec; --ink-2: #c3c9d0;
+  --muted: #96a0ab; --rule: #2b3239; --rule-strong: #3b444e; --hover: #252c33;
+  --sel: #e6e9ec; --sel-ink: #131719; --danger: #ff8a80; color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font-family: var(--font-ui); font-size: 13px; line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- frame ---------- */
+.app {
+  display: grid; height: 100vh;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-rows: 50px minmax(0, 1fr);
+}
+.topbar {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 16px;
+  padding: 0 12px 0 16px; background: var(--sheet); border-bottom: 1px solid var(--rule);
+}
+.brand { display: flex; align-items: center; gap: 9px; flex: none; }
+.brand svg { width: 30px; height: 20px; color: var(--ink); }
+.brand-name { font-weight: 600; font-size: 14px; letter-spacing: .01em; }
+.run-title { min-width: 0; flex: 1; display: flex; align-items: baseline; gap: 10px; overflow: hidden; }
+.run-title .run-name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.run-title .run-meta { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-actions { display: flex; gap: 6px; flex: none; }
+
+.btn {
+  height: 30px; padding: 0 12px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+  border: 1px solid var(--rule-strong); background: var(--sheet);
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.btn:hover:not(:disabled) { background: var(--hover); }
+.btn:disabled { opacity: .42; cursor: default; }
+.btn-primary { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
+.btn-primary:hover:not(:disabled) { background: var(--ink-2); border-color: var(--ink-2); }
+.btn-small { height: 26px; padding: 0 9px; font-size: 12px; }
+.btn svg, .tool svg, .seg svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ---------- stage ---------- */
+.stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.toolbar { height: 44px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+.toolbar-spacer { flex: 1; }
+.seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--sheet); }
+.seg button {
+  height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.seg button:hover { background: var(--hover); }
+.seg button[aria-pressed="true"] { background: var(--sel); color: var(--sel-ink); }
+.tool {
+  height: 30px; padding: 0 10px; border: 1px solid transparent; border-radius: 6px; background: transparent; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; color: var(--ink);
+}
+.tool:hover:not(:disabled) { background: var(--hover); }
+.tool:disabled { opacity: .4; cursor: default; }
+.fig-size { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.figure-wrap { position: relative; flex: 1; min-height: 0; margin: 0 12px; }
+.figure { position: absolute; left: 0; top: 0; outline: 1px solid var(--rule-strong); }
+.figure canvas { position: absolute; left: 0; top: 0; }
+#overlay { cursor: crosshair; touch-action: none; }
+#overlay.mode-pan { cursor: grab; }
+#overlay.dragging.mode-pan { cursor: grabbing; }
+#overlay.over-handle { cursor: move; }
+#overlay.over-axis { cursor: ns-resize; }
+
+.readout {
+  height: 34px; flex: none; display: flex; align-items: center; gap: 18px; padding: 0 16px;
+  color: var(--muted); white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums;
+}
+.readout .x { color: var(--ink); font-weight: 600; }
+.readout .item { display: inline-flex; align-items: center; gap: 6px; }
+.readout .item b { color: var(--ink); font-weight: 500; }
+.readout .dot { width: 9px; height: 3px; border-radius: 2px; flex: none; }
+
+/* ---------- empty state ---------- */
+.empty {
+  position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+  background: var(--sheet); border: 1.5px dashed var(--rule-strong); border-radius: 10px;
+}
+.empty[hidden] { display: none; }
+body.dragging .empty { border-color: var(--ink); background: var(--sheet-2); }
+.empty-inner { padding: 28px; max-width: 620px; }
+.empty svg { width: min(520px, 100%); height: auto; overflow: visible; }
+.empty .axis { stroke: var(--rule-strong); stroke-width: 1.2; fill: none; }
+.empty .ticks { stroke: var(--muted); stroke-width: 1; }
+.empty .trace { stroke: var(--ink); stroke-width: 2.2; fill: none; stroke-linejoin: round; stroke-linecap: round;
+  stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 2.1s cubic-bezier(.45, .05, .25, 1) .2s forwards; }
+.empty .trace-b { stroke: var(--muted); stroke-width: 1.4; stroke-dasharray: 1; animation-delay: 1.1s; animation-duration: 1.4s; }
+.empty .ticks { opacity: 0; animation: fade .6s ease 1.7s forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes fade { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .empty .trace, .empty .trace-b { animation: none; stroke-dashoffset: 0; }
+  .empty .ticks { animation: none; opacity: 1; }
+}
+.empty h2 { margin: 18px 0 6px; font-size: 24px; font-weight: 600; letter-spacing: -.005em; }
+.empty p { margin: 0 auto 18px; max-width: 46ch; color: var(--muted); font-size: 14px; }
+.drop-cover {
+  position: absolute; inset: 0; display: none; place-items: center; border-radius: 10px;
+  background: color-mix(in srgb, var(--sheet) 82%, transparent); border: 1.5px dashed var(--ink);
+  font-size: 18px; font-weight: 600; z-index: 3;
+}
+body.dragging.has-run .drop-cover { display: grid; }
+.busy {
+  position: absolute; inset: 0; display: none; place-items: center; z-index: 4;
+  background: color-mix(in srgb, var(--sheet) 70%, transparent); font-size: 15px;
+}
+.busy.show { display: grid; }
+
+/* ---------- inspector ---------- */
+.inspector { display: flex; flex-direction: column; min-height: 0; background: var(--sheet); border-left: 1px solid var(--rule); }
+.tabs { display: flex; flex: none; padding: 0 8px; border-bottom: 1px solid var(--rule); }
+.tabs button {
+  flex: 1; height: 40px; border: 0; background: none; cursor: pointer; color: var(--muted);
+  border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 0 4px;
+}
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.panel { flex: 1; overflow: auto; padding: 6px 16px 28px; scrollbar-gutter: stable; }
+.panel-note { color: var(--muted); margin: 14px 0; }
+
+.sec { padding: 14px 0 12px; border-top: 1px solid var(--rule); }
+.sec:first-child { border-top: 0; }
+.sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
+.sec-head h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.sub { margin: 12px 0 6px; color: var(--muted); }
+.hint { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
+
+.row { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 4px 10px; min-height: 30px; margin: 2px 0; }
+.row > .lab { color: var(--muted); }
+.inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.inline .grow { flex: 1; min-width: 0; }
+.unit-suffix { color: var(--muted); }
+
+input[type="text"], input[type="number"], select {
+  height: 28px; padding: 0 8px; min-width: 0; border-radius: 5px;
+  border: 1px solid var(--rule-strong); background: var(--sheet);
+}
+input[type="text"] { width: 100%; }
+input[type="number"] { width: 74px; font-variant-numeric: tabular-nums; padding-right: 2px; }
+input[type="number"].wide { width: 86px; }
+select { padding-right: 6px; max-width: 100%; }
+input:hover, select:hover { border-color: var(--muted); }
+input::placeholder { color: var(--muted); opacity: .8; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); width: 15px; height: 15px; margin: 0; flex: none; }
+.check { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; min-height: 26px; }
+.checks { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+
+.segs { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 6px; overflow: hidden; }
+.segs label { position: relative; }
+.segs input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.segs span { display: block; height: 26px; line-height: 26px; padding: 0 10px; cursor: pointer; border-left: 1px solid var(--rule-strong); }
+.segs label:first-child span { border-left: 0; }
+.segs input:checked + span { background: var(--sel); color: var(--sel-ink); }
+.segs input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: -3px; }
+
+.swatch {
+  -webkit-appearance: none; appearance: none; width: 22px; height: 22px; padding: 0; cursor: pointer; flex: none;
+  border: 1px solid rgba(0, 0, 0, .28); border-radius: 5px; background: none;
+}
+.swatch::-webkit-color-swatch-wrapper { padding: 0; }
+.swatch::-webkit-color-swatch { border: 0; border-radius: 4px; }
+.swatch::-moz-color-swatch { border: 0; border-radius: 4px; }
+
+.icon-btn {
+  width: 26px; height: 26px; border: 0; border-radius: 5px; background: none; cursor: pointer; color: var(--muted);
+  display: inline-grid; place-items: center; flex: none;
+}
+.icon-btn:hover { background: var(--hover); color: var(--ink); }
+.icon-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+/* curve list */
+.run-card { margin: 8px 0 4px; }
+.run-line { display: flex; align-items: center; gap: 8px; }
+.run-line .run-label { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 10px; margin: 6px 0 2px; color: var(--muted); font-size: 12px; }
+.run-facts dd { margin: 0; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.curve-group { margin: 14px 0 3px 4px; color: var(--muted); font-size: 12px; }
+.curve { display: grid; grid-template-columns: 16px 22px minmax(0, 1fr) auto 26px; align-items: center; gap: 9px; height: 32px; padding: 0 2px 0 6px; border-radius: 6px; }
+.curve:hover { background: var(--hover); }
+.curve .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.curve.off .name { color: var(--muted); }
+.curve .unit { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tag { margin-left: 6px; padding: 0 5px; border: 1px solid var(--rule-strong); border-radius: 4px; font-size: 11px; color: var(--muted); }
+.curve-more { margin: 2px 0 8px 31px; padding: 4px 0 6px 12px; border-left: 2px solid var(--rule); }
+.quick { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 0; }
+
+/* axes */
+.axis-card { padding: 8px 0 10px; border-top: 1px dashed var(--rule); }
+.axis-card:first-of-type { border-top: 0; }
+.axis-title { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; font-weight: 500; }
+.axis-title .bar { width: 4px; height: 16px; border-radius: 2px; flex: none; }
+
+/* lists */
+.list-item { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto 26px; gap: 8px; align-items: center; margin: 4px 0; }
+.list-item.text-item { grid-template-columns: minmax(0, 1fr) 62px 22px 26px; }
+
+/* analysis */
+.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; text-align: right; }
+table.data { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 12px; margin: 6px 0; }
+table.data th { color: var(--muted); font-weight: 500; text-align: right; padding: 4px 4px; border-bottom: 1px solid var(--rule); }
+table.data td { text-align: right; padding: 4px 4px; border-bottom: 1px solid var(--rule); }
+table.data th:first-child, table.data td:first-child { text-align: left; }
+.log { max-height: 340px; overflow: auto; border: 1px solid var(--rule); border-radius: 6px; margin-top: 8px; }
+.log button {
+  display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 10px; width: 100%; text-align: left;
+  border: 0; border-bottom: 1px solid var(--rule); background: none; padding: 5px 8px; cursor: pointer; font-size: 12px;
+}
+.log button:last-child { border-bottom: 0; }
+.log button:hover { background: var(--hover); }
+.log button[aria-pressed="true"] { background: var(--sheet-2); box-shadow: inset 3px 0 0 var(--ink); }
+.log .lv { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.log .k-phase { font-weight: 600; }
+.log .k-sys { color: var(--muted); }
+
+/* dialogs & toast */
+dialog {
+  width: min(460px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--rule-strong); border-radius: 10px;
+  background: var(--sheet); color: var(--ink);
+}
+dialog::backdrop { background: rgba(14, 18, 22, .38); }
+.dlg-head { padding: 16px 20px 2px; font-size: 16px; font-weight: 600; }
+.dlg-body { padding: 10px 20px 6px; }
+.dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px 18px; }
+.dlg-foot .left { margin-right: auto; }
+.toast {
+  position: fixed; left: 50%; bottom: 22px; z-index: 20; max-width: min(640px, 86vw);
+  transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+  background: var(--ink); color: var(--sheet); padding: 9px 16px; border-radius: 8px;
+  transition: opacity .18s ease, transform .18s ease;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.error { background: #8e1f19; color: #fff; }
+
+@media (max-width: 900px) {
+  .app { height: auto; min-height: 100vh; grid-template-columns: 1fr; grid-template-rows: auto minmax(70vh, 1fr) auto; }
+  .inspector { border-left: 0; border-top: 1px solid var(--rule); max-height: none; }
+  .panel { overflow: visible; }
+  .topbar { flex-wrap: wrap; height: auto; padding: 8px 12px; }
+  .run-title { order: 3; flex-basis: 100%; }
+  .brand-name { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 30 20" aria-hidden="true"><path d="M1 17h8c2 0 2.6-14 5.5-14S17.4 17 19.5 17h1.5c1 0 1.3-6 2.6-6s1.6 6 2.6 6H29" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M1 19.2h28" stroke="currentColor" stroke-width="1" opacity=".45"/></svg>
+      <span class="brand-name">Chromatogram Studio</span>
+    </div>
+    <div class="run-title" id="runTitle"><span class="run-name">No result open</span><span class="run-meta"></span></div>
+    <div class="top-actions">
+      <button class="btn" id="btnOpen" type="button">Open result…</button>
+      <button class="btn" id="btnAdd" type="button" disabled title="Overlay another run in the same figure">Add run…</button>
+      <button class="btn" id="btnCopy" type="button" disabled title="Copy the figure as PNG (paste into slides or documents)">Copy image</button>
+      <button class="btn btn-primary" id="btnExport" type="button" disabled>Export…</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="toolbar" role="toolbar" aria-label="Plot tools">
+      <div class="seg" role="group" aria-label="Mouse mode" id="modeSeg">
+        <button type="button" data-mode="zoom" aria-pressed="true" title="Drag across the plot to zoom (Z)"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14.2 14.2M5 7h4M7 5v4"/></svg>Zoom</button>
+        <button type="button" data-mode="pan" aria-pressed="false" title="Drag to move along the run (P)"><svg viewBox="0 0 16 16"><path d="M2 8h12M2 8l2.2-2.2M2 8l2.2 2.2M14 8l-2.2-2.2M14 8l-2.2 2.2M8 2v12M8 2 5.8 4.2M8 2l2.2 2.2M8 14l-2.2-2.2M8 14l2.2-2.2"/></svg>Pan</button>
+        <button type="button" data-mode="measure" aria-pressed="false" title="Drag across a peak to measure area, maximum and width (M)"><svg viewBox="0 0 16 16"><path d="M1.5 14h13M2.5 14c2.2 0 2.6-8.5 5.5-8.5s3.3 8.5 5.5 8.5"/><path d="M3 1.8v3.2M13 1.8V5M3 3.4h10"/></svg>Measure</button>
+      </div>
+      <button class="tool" id="btnBack" type="button" title="Go back to the previous view (Backspace)" disabled><svg viewBox="0 0 16 16"><path d="M6.5 3.5 2.5 7.5l4 4M3 7.5h10.5"/></svg>Back</button>
+      <button class="tool" id="btnReset" type="button" title="Show the whole run (0 or double-click)" disabled><svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>Whole run</button>
+      <span class="toolbar-spacer"></span>
+      <span class="fig-size" id="figSize"></span>
+    </div>
+
+    <div class="figure-wrap" id="figureWrap">
+      <div class="figure" id="figure" hidden>
+        <canvas id="plot" aria-label="Chromatogram"></canvas>
+        <canvas id="overlay" aria-hidden="true"></canvas>
+      </div>
+      <div class="empty" id="empty">
+        <div class="empty-inner">
+          <svg viewBox="0 0 520 190" aria-hidden="true">
+            <path class="axis" d="M12 158H508"/>
+            <path class="ticks" d="M206 158v7M218 158v7M230 158v7M242 158v7M254 158v7M266 158v7M278 158v7M290 158v7M302 158v7M314 158v7M326 158v7M338 158v7M350 158v7M362 158v7M374 158v7M386 158v7M398 158v7"/>
+            <path class="trace trace-b" pathLength="1" d="M296 150L452 62H506"/>
+            <path class="trace" pathLength="1" d="M12 150H150c18 0 22-3 29-10 6-6 10 10 24 10 16 0 25-2 33-30 9-34 13-92 21-92s13 66 21 98c7 22 15 24 32 24 17 0 25-1 31-12 6-16 10-34 16-34s10 20 16 34c6 10 12 12 24 12H508"/>
+          </svg>
+          <h2>Drop an ÄKTA result here</h2>
+          <p>Open a run exported from UNICORN 6 or 7 as a .zip file. The file is read in this browser and never uploaded.</p>
+          <button class="btn btn-primary" id="btnOpenEmpty" type="button">Choose file…</button>
+        </div>
+      </div>
+      <div class="drop-cover" id="dropCover">Drop to open</div>
+      <div class="busy" id="busy" role="status" aria-live="polite"></div>
+    </div>
+    <div class="readout" id="readout"></div>
+  </main>
+
+  <aside class="inspector" aria-label="Figure settings">
+    <div class="tabs" role="tablist" id="tabs">
+      <button type="button" role="tab" data-tab="curves" aria-selected="true">Curves</button>
+      <button type="button" role="tab" data-tab="axes" aria-selected="false">Axes</button>
+      <button type="button" role="tab" data-tab="markers" aria-selected="false">Markers</button>
+      <button type="button" role="tab" data-tab="style" aria-selected="false">Style</button>
+      <button type="button" role="tab" data-tab="analyze" aria-selected="false">Analyze</button>
+    </div>
+    <div class="panel" id="panel" role="tabpanel"></div>
+  </aside>
+</div>
+
+<input type="file" id="fileInput" accept=".zip,application/zip,application/x-zip-compressed" multiple hidden>
+
+<dialog id="exportDlg" aria-labelledby="exportTitle"></dialog>
+<dialog id="dropDlg" aria-labelledby="dropTitle">
+  <div class="dlg-head" id="dropTitle">Open or overlay?</div>
+  <div class="dlg-body"><p id="dropText" style="margin:0;color:var(--muted)"></p></div>
+  <div class="dlg-foot">
+    <button class="btn left" type="button" value="cancel" id="dropCancel">Cancel</button>
+    <button class="btn" type="button" id="dropAdd">Add to this figure</button>
+    <button class="btn btn-primary" type="button" id="dropReplace">Open instead</button>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+'use strict';
+/* =====================================================================
+   Chromatogram Studio
+   Reads ÄKTA / UNICORN 6–7 result archives (.zip) entirely in the browser.
+   ===================================================================== */
+
+/* ---------------------------------------------------------------------
+   Small helpers
+   --------------------------------------------------------------------- */
+const PT = 96 / 72;                       // CSS px per typographic point
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const basename = (p) => String(p).split(/[\\/]/).pop();
+
+function lowerBound(a, v) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >>> 1; if (a[m] < v) lo = m + 1; else hi = m; } return lo; }
+function upperBound(a, v) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >>> 1; if (a[m] <= v) lo = m + 1; else hi = m; } return lo; }
+
+/** Linear interpolation on a non-decreasing x array; NaN outside the sampled range. */
+function interpAt(xs, ys, x) {
+  const n = xs.length;
+  if (!n || !(x >= xs[0]) || !(x <= xs[n - 1])) return NaN;
+  let i = lowerBound(xs, x);
+  if (i >= n) i = n - 1;
+  if (xs[i] === x || i === 0) return ys[i];
+  const x0 = xs[i - 1], x1 = xs[i], y0 = ys[i - 1], y1 = ys[i];
+  if (!(x1 > x0)) return y1;
+  return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
+}
+/** Same, but holds the end values outside the range (for volume <-> time mapping). */
+function interpClamp(xs, ys, x) {
+  const n = xs.length;
+  if (!n || !isNum(x)) return NaN;
+  if (x <= xs[0]) return ys[0];
+  if (x >= xs[n - 1]) return ys[n - 1];
+  return interpAt(xs, ys, x);
+}
+function decimalsOf(v) {
+  for (let d = 0; d < 10; d++) {
+    const s = Math.abs(v) * Math.pow(10, d);
+    if (Math.abs(s - Math.round(s)) < 1e-7 * Math.max(1, s)) return d;
+  }
+  return 10;
+}
+function median(arr) {
+  if (!arr.length) return NaN;
+  const s = [...arr].sort((a, b) => a - b), m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/** Tiny DOM builder. */
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  if (props) {
+    for (const [k, v] of Object.entries(props)) {
+      if (v == null || v === false) continue;
+      if (k === 'class') e.className = v;
+      else if (k === 'style' && typeof v === 'object') Object.assign(e.style, v);
+      else if (k === 'dataset') Object.assign(e.dataset, v);
+      else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+      else if (k === 'value' || k === 'checked' || k === 'selected' || k === 'disabled' || k === 'hidden') e[k] = v;
+      else e.setAttribute(k, v === true ? '' : String(v));
+    }
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    e.append(kid instanceof Node ? kid : String(kid));
+  }
+  return e;
+}
+function svgIcon(path, vb = '0 0 16 16') {
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(ns, 'svg');
+  s.setAttribute('viewBox', vb); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = path;
+  return s;
+}
+const ICON = {
+  chevron: '<path d="M4 6l4 4 4-4"/>',
+  close: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
+};
+
+/* ---------------------------------------------------------------------
+   ZIP reader (stored + deflate, ZIP64, zero-padded archives)
+   --------------------------------------------------------------------- */
+const Zip = (() => {
+  const utf8 = new TextDecoder('utf-8');
+  const latin1 = new TextDecoder('windows-1252');
+  const isZip = (u8) => u8 && u8.length > 4 && u8[0] === 0x50 && u8[1] === 0x4B && (u8[2] === 3 || u8[2] === 5) && (u8[3] === 4 || u8[3] === 6);
+
+  function decodeName(bytes, flags) {
+    if (flags & 0x800) return utf8.decode(bytes);
+    for (const b of bytes) if (b > 127) return latin1.decode(bytes);
+    return utf8.decode(bytes);
+  }
+  function readZip64Extra(dv, start, len, want) {
+    // want: {usize, csize, lho} flags; fills values present in the 0x0001 field
+    const out = {};
+    let q = start; const end = start + len;
+    while (q + 4 <= end) {
+      const id = dv.getUint16(q, true), sz = dv.getUint16(q + 2, true);
+      if (id === 0x0001) {
+        let r = q + 4; const re = r + sz;
+        for (const key of ['usize', 'csize', 'lho']) {
+          if (want[key] && r + 8 <= re) { out[key] = Number(dv.getBigUint64(r, true)); r += 8; }
+        }
+      }
+      q += 4 + sz;
+    }
+    return out;
+  }
+  function entries(u8) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const len = u8.length;
+    let eocd = -1;
+    for (let i = len - 22; i >= 0; i--) {
+      if (u8[i] === 0x50 && u8[i + 1] === 0x4B && u8[i + 2] === 0x05 && u8[i + 3] === 0x06) { eocd = i; break; }
+    }
+    if (eocd < 0) return scanLocal(u8);
+    let count = dv.getUint16(eocd + 10, true);
+    let cdSize = dv.getUint32(eocd + 12, true);
+    let cdOff = dv.getUint32(eocd + 16, true);
+    if (count === 0xFFFF || cdSize === 0xFFFFFFFF || cdOff === 0xFFFFFFFF) {
+      const loc = eocd - 20;
+      if (loc >= 0 && dv.getUint32(loc, true) === 0x07064B50) {
+        const z = Number(dv.getBigUint64(loc + 8, true));
+        if (z + 56 <= len && dv.getUint32(z, true) === 0x06064B50) {
+          count = Number(dv.getBigUint64(z + 32, true));
+          cdSize = Number(dv.getBigUint64(z + 40, true));
+          cdOff = Number(dv.getBigUint64(z + 48, true));
+        }
+      }
+    }
+    let shift = 0;
+    if (!(cdOff + 4 <= len && dv.getUint32(cdOff, true) === 0x02014B50)) {
+      const alt = eocd - cdSize;   // archive with a prefix (e.g. self-extractor)
+      if (alt >= 0 && alt + 4 <= len && dv.getUint32(alt, true) === 0x02014B50) { shift = alt - cdOff; cdOff = alt; }
+      else return scanLocal(u8);
+    }
+    const out = [];
+    let p = cdOff;
+    while (p + 46 <= len && dv.getUint32(p, true) === 0x02014B50) {
+      const flags = dv.getUint16(p + 8, true), method = dv.getUint16(p + 10, true);
+      let csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true);
+      const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+      let lho = dv.getUint32(p + 42, true);
+      const name = decodeName(u8.subarray(p + 46, p + 46 + nlen), flags);
+      const z = readZip64Extra(dv, p + 46 + nlen, xlen, { usize: usize === 0xFFFFFFFF, csize: csize === 0xFFFFFFFF, lho: lho === 0xFFFFFFFF });
+      if (z.usize != null) usize = z.usize;
+      if (z.csize != null) csize = z.csize;
+      if (z.lho != null) lho = z.lho;
+      out.push({ name, method, flags, csize, usize, lho: lho + shift });
+      p += 46 + nlen + xlen + clen;
+    }
+    if (!out.length) return scanLocal(u8);
+    return out;
+  }
+  /** Fallback: walk local headers front to back (archives without a usable central directory). */
+  function scanLocal(u8) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const out = [];
+    let p = 0;
+    while (p + 30 <= u8.length && dv.getUint32(p, true) === 0x04034B50) {
+      const flags = dv.getUint16(p + 6, true), method = dv.getUint16(p + 8, true);
+      let csize = dv.getUint32(p + 18, true), usize = dv.getUint32(p + 22, true);
+      const nlen = dv.getUint16(p + 26, true), xlen = dv.getUint16(p + 28, true);
+      const name = decodeName(u8.subarray(p + 30, p + 30 + nlen), flags);
+      const z = readZip64Extra(dv, p + 30 + nlen, xlen, { usize: usize === 0xFFFFFFFF, csize: csize === 0xFFFFFFFF });
+      if (z.usize != null) usize = z.usize;
+      if (z.csize != null) csize = z.csize;
+      if ((flags & 8) && !csize) break;   // streamed entry without sizes: cannot continue safely
+      out.push({ name, method, flags, csize, usize, lho: p });
+      p += 30 + nlen + xlen + csize;
+      if (flags & 8) p += (dv.getUint32(p, true) === 0x08074B50 ? 4 : 0) + 12;
+    }
+    if (!out.length) throw new Error('This file is not a readable ZIP archive.');
+    return out;
+  }
+  async function inflateRaw(data) {
+    if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot unpack ZIP files. Use a current version of Chrome or Edge.');
+    const ds = new DecompressionStream('deflate-raw');
+    const stream = new Blob([data]).stream().pipeThrough(ds);
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  async function read(u8, e) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const p = e.lho;
+    if (p + 30 > u8.length || dv.getUint32(p, true) !== 0x04034B50) throw new Error(`Damaged ZIP entry: ${e.name}`);
+    if (e.flags & 1) throw new Error('Encrypted archives are not supported.');
+    const start = p + 30 + dv.getUint16(p + 26, true) + dv.getUint16(p + 28, true);
+    const data = u8.subarray(start, start + e.csize);
+    if (e.method === 0) return data;
+    if (e.method === 8) return inflateRaw(data);
+    throw new Error(`Unsupported compression method ${e.method} in ${e.name}.`);
+  }
+  return { entries, read, isZip };
+})();
+
+/* ---------------------------------------------------------------------
+   .NET BinaryFormatter primitive arrays (UNICORN curve point files)
+   --------------------------------------------------------------------- */
+function readNetArray(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const L = u8.length;
+  const SIZE = { 2: 1, 6: 8, 7: 2, 8: 4, 9: 8, 10: 1, 11: 4, 14: 2, 15: 4, 16: 8 };
+  let off = -1, n = 0, pt = 0;
+  const tryAt = (o) => {
+    if (o + 10 > L) return false;
+    if (u8[o] === 0x0F) {                               // ArraySinglePrimitive
+      const nn = dv.getInt32(o + 5, true), t = u8[o + 9];
+      if (SIZE[t] && nn >= 0 && o + 10 + nn * SIZE[t] <= L) { off = o + 10; n = nn; pt = t; return true; }
+    } else if (u8[o] === 0x07 && o + 16 <= L) {         // BinaryArray, rank 1, primitive
+      const kind = u8[o + 5], rank = dv.getInt32(o + 6, true);
+      if (rank === 1 && (kind === 0 || kind === 3)) {
+        let q = o + 10;
+        const nn = dv.getInt32(q, true); q += 4;
+        if (kind === 3) q += 4;
+        if (q + 2 <= L && u8[q] === 0 && SIZE[u8[q + 1]] && nn >= 0 && q + 2 + nn * SIZE[u8[q + 1]] <= L) {
+          off = q + 2; n = nn; pt = u8[q + 1]; return true;
+        }
+      }
+    }
+    return false;
+  };
+  if (!(L > 27 && u8[0] === 0 && tryAt(17))) {
+    for (let o = 0; o < Math.min(L - 10, 512); o++) if (tryAt(o)) break;
+  }
+  if (off < 0) throw new Error('Unrecognised curve data format.');
+  const out = new Float64Array(n);
+  const get = {
+    11: (i) => dv.getFloat32(off + 4 * i, true), 6: (i) => dv.getFloat64(off + 8 * i, true),
+    8: (i) => dv.getInt32(off + 4 * i, true), 15: (i) => dv.getUint32(off + 4 * i, true),
+    7: (i) => dv.getInt16(off + 2 * i, true), 14: (i) => dv.getUint16(off + 2 * i, true),
+    9: (i) => Number(dv.getBigInt64(off + 8 * i, true)), 16: (i) => Number(dv.getBigUint64(off + 8 * i, true)),
+    2: (i) => dv.getUint8(off + i), 10: (i) => dv.getInt8(off + i),
+  }[pt];
+  if (pt === 11) { for (let i = 0; i < n; i++) out[i] = dv.getFloat32(off + 4 * i, true); }
+  else for (let i = 0; i < n; i++) out[i] = get(i);
+  return out;
+}
+
+/* ---------------------------------------------------------------------
+   UNICORN result parser
+   --------------------------------------------------------------------- */
+const Unicorn = (() => {
+  const parser = new DOMParser();
+
+  function decodeText(u8) {
+    if (u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder('utf-16le').decode(u8.subarray(2));
+    if (u8[0] === 0xFE && u8[1] === 0xFF) return new TextDecoder('utf-16be').decode(u8.subarray(2));
+    if (u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return new TextDecoder('utf-8').decode(u8.subarray(3));
+    if (u8.length > 6 && u8[1] === 0 && u8[3] === 0 && u8[0] !== 0) return new TextDecoder('utf-16le').decode(u8);
+    return new TextDecoder('utf-8').decode(u8);
+  }
+  function parseXml(text) {
+    const clean = String(text).replace(/^\uFEFF/, '').replace(/^\s*<\?xml[^>]*\?>/, '');
+    const doc = parser.parseFromString(clean, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('Unreadable XML.');
+    return doc.documentElement;
+  }
+  const kids = (el, name) => (el ? Array.from(el.children).filter((c) => !name || c.localName === name) : []);
+  const kid = (el, name) => { if (!el) return null; for (const c of el.children) if (c.localName === name) return c; return null; };
+  const txt = (el, name) => { const k = kid(el, name); return k ? k.textContent.trim() : ''; };
+  const num = (s) => { const v = parseFloat(s); return Number.isFinite(v) ? v : NaN; };
+
+  const STATUS = /\s*\((Issued|Processing|Completed|System|Ignored|Cancell?ed|Failed|Executed|Pending)\)/gi;
+  function cleanLog(s) {
+    return String(s || '').replace(STATUS, '').replace(/\{([^}]*)\}/g, '$1').replace(/\s+/g, ' ').trim();
+  }
+  function fracShort(label) {
+    const m = /^(?:\d+\.)?([A-Za-z]{1,2})\.(\d{1,3})$/.exec(label);
+    return m ? m[1] + m[2] : label;
+  }
+
+  function parseResultXml(root) {
+    const r = { name: txt(root, 'Name') || txt(root, 'n'), system: txt(root, 'SystemName'), version: root.getAttribute('UNICORNVersion') || '' };
+    for (const ri of kids(root, 'ResultRunInformation')) {
+      const type = ri.getAttribute('RunInformationType') || '';
+      let decoded = '';
+      try {
+        const bin = atob(txt(ri, 'RunInformation').replace(/\s+/g, ''));
+        decoded = decodeText(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+      } catch (_) { /* ignore */ }
+      if (type === 'RunStartDate') r.started = decoded.trim();
+      if (type === 'ColumnInformation' && decoded) {
+        try {
+          const col = parseXml(decoded).getElementsByTagName('column')[0];
+          if (col) { r.column = txt(col, 'name'); r.cv = num(txt(col, 'volume')); }
+        } catch (_) { /* ignore */ }
+      }
+    }
+    return r;
+  }
+
+  function parseLayout(xmlText) {
+    const out = {};
+    if (!xmlText) return out;
+    try {
+      const L = parseXml(xmlText);
+      const xs = L.getElementsByTagName('XAxisScale')[0];
+      if (xs) {
+        out.zeroAtInjection = txt(xs, 'AdjustRetentionZeroToInjectionNumber') === 'true';
+        out.injectionNumber = parseInt(txt(xs, 'InjectionNumberForRetentionAdjustment'), 10) || 1;
+      }
+      const bu = txt(L, 'BaseUnit');
+      if (bu) out.baseUnit = /time/i.test(bu) ? 'time' : 'volume';
+    } catch (_) { /* layout is optional */ }
+    return out;
+  }
+
+  function roleOf(c) {
+    const n = c.name.toLowerCase(), t = (c.type || '').toLowerCase();
+    if (!c.original) return 'derived';
+    if (t === 'uv' || (/^uv/.test(n) && /au$/i.test(c.unit || ''))) return 'uv';
+    if (/%\s*cond/.test(n)) return 'pcond';
+    if (n === 'cond' || /^cond(uctivity)?\b(?!.*temp)/.test(n) || (t === 'conduction' && !/temp/.test(n))) return 'cond';
+    if (/conc\s*b|%\s*b\b|gradient/.test(n)) return 'concb';
+    if (/^ph\b/.test(n) || t === 'ph') return 'ph';
+    if (t === 'pressure' || /pressure/.test(n)) return 'pressure';
+    if (/flow/.test(n)) return 'flow';
+    if (t === 'temperature' || /temp/.test(n)) return 'temp';
+    return 'other';
+  }
+
+  async function parseCurve(archive, byName, c) {
+    const name = txt(c, 'Name') || 'Curve';
+    const number = parseInt(txt(c, 'CurveNumber'), 10);
+    const iso = txt(c, 'IsoChroneType') || 'Time';
+    const dist = num(txt(c, 'DistanceBetweenPoints'));
+    const start = num(txt(c, 'DistanceToStartPoint'));
+    const der = kid(c, 'DerivedCurveOrigin');
+    // pick the full-resolution point file when several exist
+    let file = '';
+    const pts = c.getElementsByTagName('CurvePoint');
+    for (const p of pts) {
+      const f = txt(p, 'BinaryCurvePointsFileName');
+      if (!f) continue;
+      if (!file || txt(p, 'IsFullResolution') === 'true') file = f;
+    }
+    if (!file) { const f = c.getElementsByTagName('BinaryCurvePointsFileName')[0]; if (f) file = f.textContent.trim(); }
+    const entry = byName.get(file) || byName.get(basename(file));
+    if (!entry) return null;
+    const inner = await Zip.read(archive, entry);
+    const ents = Zip.entries(inner);
+    const find = (re) => ents.find((e) => re.test(basename(e.name)));
+    const ampE = find(/^CoordinateData\.Amplitudes$/i);
+    if (!ampE) return null;
+    const volE = find(/^CoordinateData\.Volumes$/i);
+    const timE = find(/^CoordinateData\.Times$/i);
+    let y = readNetArray(await Zip.read(inner, ampE));
+    let vol = volE ? readNetArray(await Zip.read(inner, volE)) : null;
+    let time = timE ? readNetArray(await Zip.read(inner, timE)) : null;
+    let n = y.length;
+    if (vol) n = Math.min(n, vol.length);
+    if (time) n = Math.min(n, time.length);
+    if (n < y.length) y = y.slice(0, n);
+    if (vol && vol.length > n) vol = vol.slice(0, n);
+    if (time && time.length > n) time = time.slice(0, n);
+    const regular = isNum(dist) && isNum(start) && dist > 0;
+    if (!vol && /volume/i.test(iso) && regular) vol = Float64Array.from({ length: n }, (_, i) => start + i * dist);
+    if (!time && /time/i.test(iso) && regular) time = Float64Array.from({ length: n }, (_, i) => start + i * dist);
+    const prec = parseInt(txt(c, 'AmplitudePrecision'), 10);
+    const curve = {
+      name, number, n,
+      type: c.getAttribute('CurveDataType') || '',
+      unit: txt(c, 'AmplitudeUnit'),
+      precision: Number.isFinite(prec) ? clamp(prec, 0, 6) : 2,
+      original: txt(c, 'IsOriginalData') !== 'false',
+      derivedOp: der ? txt(der, 'CurveOperation') : '',
+      colVol: num(txt(c, 'ColumnVolume')),
+      y, vol, time,
+    };
+    curve.role = roleOf(curve);
+    return curve;
+  }
+
+  function isMono(a) { if (!a) return false; for (let i = 1; i < a.length; i++) if (!(a[i] >= a[i - 1])) return false; return true; }
+
+  function extractPhases(log, vEnd, tEnd) {
+    const starts = [];
+    let depth = 0;
+    for (const e of log) {
+      if (e.sub === 'BlockStart') { depth++; starts.push({ e, depth }); }
+      else if (e.sub === 'BlockEnd') depth = Math.max(0, depth - 1);
+    }
+    let level = 0;
+    const firstPhase = starts.find((s) => /^Phase\s/i.test(cleanLog(s.e.text)));
+    if (firstPhase) level = firstPhase.depth;
+    else if (starts.some((s) => s.depth === 2)) level = 2;
+    else if (starts.length) level = 1;
+    if (!level) return [];
+    const phases = [];
+    depth = 0;
+    let open = null;
+    for (const e of log) {
+      if (e.sub === 'BlockStart') {
+        depth++;
+        if (depth === level) {
+          open = { name: cleanLog(e.text).replace(/^(Phase|Block)\s+/i, '') || 'Phase', v0: e.v, t0: e.t, v1: NaN, t1: NaN };
+          phases.push(open);
+        }
+      } else if (e.sub === 'BlockEnd') {
+        if (depth === level && open) { open.v1 = e.v; open.t1 = e.t; open = null; }
+        depth = Math.max(0, depth - 1);
+      }
+    }
+    for (const p of phases) { if (!isNum(p.v1)) p.v1 = vEnd; if (!isNum(p.t1)) p.t1 = tEnd; }
+    return phases.filter((p) => /^method\s/i.test(p.name) ? false : true);
+  }
+
+  async function parseChrom(archive, byName, entry, meta, fileName) {
+    const root = parseXml(decodeText(await Zip.read(archive, entry)));
+    const chromName = txt(root, 'ChromatogramName') || basename(entry.name).replace(/\.xml$/i, '');
+    const layout = parseLayout(txt(root, 'ChromatogramLayoutXml'));
+    const warnings = [];
+    const curves = [];
+    for (const c of kids(kid(root, 'Curves'), 'Curve')) {
+      try {
+        const cv = await parseCurve(archive, byName, c);
+        if (cv && cv.n > 0) curves.push(cv);
+      } catch (err) {
+        warnings.push(`${txt(c, 'Name') || 'A curve'} could not be read (${err.message})`);
+      }
+    }
+    if (!curves.length) throw new Error('The result contains no readable curves.');
+
+    // volume <-> time mapping from the densest curve that has both
+    let ref = null;
+    for (const c of curves) {
+      if (c.vol && c.time && isMono(c.vol) && isMono(c.time) && (!ref || c.n > ref.n)) ref = c;
+    }
+    const volToTime = (v) => (ref ? interpClamp(ref.vol, ref.time, v) : NaN);
+    const timeToVol = (t) => (ref ? interpClamp(ref.time, ref.vol, t) : NaN);
+    for (const c of curves) {
+      if (!c.vol && c.time) c.vol = c.time.map(timeToVol);
+      if (!c.time && c.vol) c.time = ref ? c.vol.map(volToTime) : null;
+      if (!c.vol) c.vol = Float64Array.from({ length: c.n }, (_, i) => i);
+      c.volMono = isMono(c.vol);
+      c.timeMono = c.time ? isMono(c.time) : false;
+    }
+    const hasTime = curves.some((c) => c.time);
+    let vMin = Infinity, vMax = -Infinity, tMin = Infinity, tMax = -Infinity;
+    for (const c of curves) {
+      vMin = Math.min(vMin, c.vol[0]); vMax = Math.max(vMax, c.vol[c.n - 1]);
+      if (c.time) { tMin = Math.min(tMin, c.time[0]); tMax = Math.max(tMax, c.time[c.n - 1]); }
+    }
+
+    // events
+    let fracRaw = [], injections = [], log = [];
+    for (const ec of kids(kid(root, 'EventCurves'), 'EventCurve')) {
+      const type = ec.getAttribute('EventCurveType') || '';
+      const name = txt(ec, 'Name');
+      const evs = kids(kid(ec, 'Events'), 'Event').map((ev) => ({
+        t: num(txt(ev, 'EventTime')), v: num(txt(ev, 'EventVolume')),
+        text: txt(ev, 'EventText'), type: ev.getAttribute('EventType') || '', sub: ev.getAttribute('EventSubType') || '',
+      }));
+      for (const e of evs) {
+        if (!isNum(e.v) && isNum(e.t)) e.v = timeToVol(e.t);
+        if (!isNum(e.t) && isNum(e.v)) e.t = volToTime(e.v);
+      }
+      if (/fraction/i.test(type) || /^frac/i.test(name)) fracRaw.push(...evs);
+      else if (/injection/i.test(type) || /^inject/i.test(name)) injections.push(...evs);
+      else if (/logbook/i.test(type) || /run\s*log|logbook/i.test(name)) log.push(...evs);
+    }
+    injections = injections.filter((e) => isNum(e.v)).sort((a, b) => a.v - b.v);
+
+    // fractions with spans
+    fracRaw = fracRaw.filter((e) => isNum(e.v) && e.text).sort((a, b) => a.v - b.v);
+    const fractions = [];
+    let seq = 0;
+    for (const e of fracRaw) {
+      const waste = /waste/i.test(e.text);
+      fractions.push({ v: e.v, t: e.t, label: e.text, short: waste ? 'W' : fracShort(e.text), seq: waste ? 0 : ++seq, waste, v1: NaN, t1: NaN });
+    }
+    const widths = [];
+    for (let i = 0; i < fractions.length; i++) {
+      const nx = fractions[i + 1];
+      if (nx) { fractions[i].v1 = nx.v; fractions[i].t1 = nx.t; if (!fractions[i].waste) widths.push(nx.v - fractions[i].v); }
+    }
+    if (fractions.length) {
+      const last = fractions[fractions.length - 1];
+      const w = median(widths);
+      last.v1 = Math.min(last.v + (isNum(w) ? w : 1), vMax);
+      last.t1 = volToTime(last.v1);
+      if (!isNum(last.t1)) last.t1 = last.t;
+    }
+
+    const phases = extractPhases(log, vMax, tMax);
+    const marks = log.filter((e) => e.sub === 'SetMark').map((e) => {
+      const m = /set\s*mark\s*"([^"]*)"/i.exec(e.text);
+      return { v: e.v, t: e.t, label: (m && m[1]) || cleanLog(e.text).replace(/^set\s*mark\s*/i, '').replace(/^"|"$/g, '') || 'Mark' };
+    });
+    const runLog = [];
+    let depth = 0, phaseLevel = 0;
+    for (const e of log) {
+      const isStart = e.sub === 'BlockStart', isEnd = e.sub === 'BlockEnd';
+      if (isStart) depth++;
+      const text = cleanLog(e.text);
+      if (isStart && /^Phase\s/i.test(text) && !phaseLevel) phaseLevel = depth;
+      const completedOnly = /\(Completed\)/i.test(e.text) && !/\(Issued\)/i.test(e.text) && !/\(Processing\)/i.test(e.text);
+      if (!isEnd && !(completedOnly && !isStart) && text && !/^Base\s+SameAsMain$/i.test(text)) {
+        const kind = isStart ? (/^Phase\s/i.test(text) ? 'phase' : 'block') : (e.type === 'System' ? 'sys' : 'm');
+        runLog.push({ v: e.v, t: e.t, text, kind });
+      }
+      if (isEnd) depth = Math.max(0, depth - 1);
+    }
+
+    // run facts
+    const first = log.find((e) => /Method:/i.test(e.text));
+    const mm = first && /Method:\s*(.+?)\s+Result:/i.exec(first.text);
+    const baseLine = log.find((e) => /^Base\s+CV/i.test(e.text));
+    const colFromLog = baseLine ? cleanLog(baseLine.text).replace(/^Base\s+CV,?\s*Vc\s*=\s*[\d.,]+\s*\w*,?\s*/i, '') : '';
+    let cv = NaN;
+    for (const c of curves) if (isNum(c.colVol) && c.colVol > 0) { cv = c.colVol; break; }
+    if (!isNum(cv) && isNum(meta.cv)) cv = meta.cv;
+    if (!isNum(cv) && baseLine) { const m = /Vc\s*=\s*([\d.]+)/i.exec(baseLine.text); if (m) cv = parseFloat(m[1]); }
+
+    // UNICORN peak tables (retentions relative to injection when "zero adjusted")
+    const peakTables = [];
+    for (const pt of kids(kid(root, 'PeakTables'), 'PeakTable')) {
+      const units = kid(pt, 'PeakUnit');
+      const zeroInj = parseInt(txt(pt, 'ZeroAdjustedToInjectionNumber'), 10) || 0;
+      const inj = zeroInj > 0 ? injections[zeroInj - 1] : null;
+      const byTime = /time/i.test(txt(pt, 'CalculationRetention'));
+      const toVol = (r) => {
+        if (!isNum(r)) return NaN;
+        if (byTime) return timeToVol(r + (inj ? inj.t : 0));
+        return r + (inj ? inj.v : 0);
+      };
+      const table = {
+        name: txt(pt, 'Name') || 'Peak table',
+        dataCurve: parseInt(txt(kid(pt, 'DataCurve'), 'CurveNumber'), 10),
+        baseCurve: parseInt(txt(kid(pt, 'BaseLine'), 'CurveNumber'), 10),
+        units: { area: txt(units, 'AreaUnit'), height: txt(units, 'HeightUnit'), ret: txt(units, 'RetentionUnit') },
+        peaks: [],
+      };
+      for (const p of kids(kid(pt, 'Peaks'), 'Peak')) {
+        table.peaks.push({
+          name: txt(p, 'Name'),
+          v0: toVol(num(txt(p, 'StartPeakRetention'))), vMax: toVol(num(txt(p, 'MaxPeakRetention'))), v1: toVol(num(txt(p, 'EndPeakRetention'))),
+          height: num(txt(p, 'Height')), area: num(txt(p, 'Area')), fwhm: num(txt(p, 'WidthAtHalfHeight')),
+          pct: num(txt(p, 'PercentOfTotalArea')),
+          fracs: [txt(p, 'StartPeakVial'), txt(p, 'EndPeakVial')].filter(Boolean).map(fracShort),
+        });
+      }
+      if (table.peaks.length) peakTables.push(table);
+    }
+
+    const label = meta.name || fileName.replace(/\.zip$/i, '');
+    return {
+      fileName, label, chromName,
+      system: meta.system || '', version: meta.version || root.getAttribute('UNICORNVersion') || '',
+      method: mm ? mm[1].trim() : '', column: meta.column || colFromLog, cv,
+      created: txt(root, 'Created') || meta.started || '',
+      layout, curves, fractions, injections, phases, marks, runLog, peakTables, warnings,
+      hasTime, vMin, vMax, tMin, tMax, volToTime, timeToVol,
+    };
+  }
+
+  async function parseArchive(u8, fileName, depth = 0) {
+    if (!Zip.isZip(u8)) {
+      throw new Error('This is not a ZIP file. Export the result from UNICORN 6 or 7 as a .zip file and open that.');
+    }
+    const entries = Zip.entries(u8);
+    const byName = new Map();
+    for (const e of entries) {
+      if (!byName.has(e.name)) byName.set(e.name, e);
+      const b = basename(e.name);
+      if (!byName.has(b)) byName.set(b, e);
+    }
+    const chromNo = (e) => parseInt((/Chrom\.(\d+)\.xml$/i.exec(e.name) || [])[1], 10) || 0;
+    const chroms = entries.filter((e) => /(^|[\\/])Chrom\.\d+\.xml$/i.test(e.name)).sort((a, b) => chromNo(a) - chromNo(b));
+    if (!chroms.length) {
+      const runs = [];
+      if (depth < 2) {
+        for (const e of entries) {
+          if (/\.(zip|res)$/i.test(e.name) || e.usize > 1024) {
+            if (/\/$/.test(e.name)) continue;
+            let inner;
+            try { inner = await Zip.read(u8, e); } catch (_) { continue; }
+            if (!Zip.isZip(inner)) continue;
+            try { runs.push(...(await parseArchive(inner, basename(e.name), depth + 1))); } catch (_) { /* not a result */ }
+          }
+        }
+      }
+      if (runs.length) return runs;
+      throw new Error('No chromatogram found in this ZIP. Use a result exported from UNICORN 6 or 7.');
+    }
+    let meta = {};
+    const res = byName.get('Result.xml');
+    if (res) { try { meta = parseResultXml(parseXml(decodeText(await Zip.read(u8, res)))); } catch (_) { /* optional */ } }
+    const runs = [];
+    for (const ce of chroms) runs.push(await parseChrom(u8, byName, ce, meta, fileName));
+    return runs;
+  }
+
+  return { parseArchive, cleanLog, fracShort };
+})();
+/* ---------------------------------------------------------------------
+   State & remembered preferences
+   --------------------------------------------------------------------- */
+const DEFAULTS = {
+  fig: {
+    font: 'Arial', tickPt: 9, labelPt: 10, titlePt: 11, legendPt: 9,
+    titleOn: true, title: '',
+    sizeMode: 'fit', width: 17, height: 9, sizeUnit: 'cm',
+    frame: 'box', ticksDir: 'out', minorTicks: false, grid: 'off', fitY: true,
+    legend: 'top', legendBox: true, legendFx: null, legendFy: null,
+    axisColor: true, decimalComma: false, volUnit: 'ml',
+    bg: '#ffffff', ink: '#1a1a1a', axisPt: 0.75,
+  },
+  markers: {
+    fractions: true, fracDisplay: 'track', fracLabels: 'short', fracEvery: 0, fracWaste: false,
+    fracPt: 7, fracColor: '#4d4d4d', fracVertical: true,
+    injection: true, injLabel: 'Injection',
+    phases: 'strip', phasePt: 7.5, phaseLines: true,
+    marks: true, peakFill: false,
+  },
+  exportOpts: { format: 'png', dpi: 300, transparent: false, csvRange: 'view' },
+};
+
+const Prefs = (() => {
+  const KEY = 'chromatogramStudio.v1';
+  let data = {};
+  try { data = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { data = {}; }
+  let timer = 0;
+  return {
+    get data() { return data; },
+    save() {
+      clearTimeout(timer);
+      timer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (_) { /* storage blocked */ } }, 250);
+    },
+    reset() { data = {}; try { localStorage.removeItem(KEY); } catch (_) { /* ignore */ } },
+  };
+})();
+
+const state = {
+  runs: [],
+  mode: 'zoom',
+  view: null,
+  history: [],
+  fig: { ...DEFAULTS.fig, ...(Prefs.data.fig || {}), title: '' },
+  markers: { ...DEFAULTS.markers, ...(Prefs.data.markers || {}) },
+  x: { mode: 'volume', zero: false, injIndex: 0, cv: null, label: '', userSet: false },
+  axes: {},
+  regions: [],
+  annotations: [],
+  measure: null,
+  measureOpts: { curve: null, baseline: 'linear' },
+  measureResult: null,
+  pinned: null,
+  markerRunId: null,
+  exportOpts: { ...DEFAULTS.exportOpts, ...(Prefs.data.exportOpts || {}) },
+  tab: 'curves',
+};
+if (Prefs.data.x) {
+  state.x.mode = ['volume', 'time', 'cv'].includes(Prefs.data.x.mode) ? Prefs.data.x.mode : 'volume';
+  state.x.zero = !!Prefs.data.x.zero;
+  state.x.userSet = true;
+}
+
+function savePrefs() {
+  const d = Prefs.data;
+  const { title, ...fig } = state.fig;
+  d.fig = fig;
+  d.markers = { ...state.markers };
+  if (state.x.userSet) d.x = { mode: state.x.mode, zero: state.x.zero };
+  d.exportOpts = { ...state.exportOpts };
+  Prefs.save();
+}
+function persistCurve(c) {
+  if (!state.runs.length || c.run !== state.runs[0]) return;
+  const d = Prefs.data;
+  d.curves = d.curves || {};
+  d.curves[c.name] = { visible: c.style.visible, color: c.style.color, width: c.style.width, dash: c.style.dash, label: c.style.label || '' };
+  Prefs.save();
+}
+function persistAxis(key) {
+  const a = state.axes[key];
+  if (!a || key.startsWith('c:')) return;
+  const d = Prefs.data;
+  d.axes = d.axes || {};
+  d.axes[key] = { userSide: a.userSide || null, label: a.label || '' };
+  Prefs.save();
+}
+
+/* ---------------------------------------------------------------------
+   Curve styles, groups and runs
+   --------------------------------------------------------------------- */
+const ROLE_ORDER = ['uv', 'cond', 'pcond', 'concb', 'ph', 'pressure', 'flow', 'temp', 'other', 'derived'];
+const GROUP_NAMES = {
+  uv: 'Detectors', cond: 'Conductivity', pcond: 'Conductivity', concb: 'Gradient', ph: 'pH',
+  pressure: 'Pressure', flow: 'Flow', temp: 'Temperature', other: 'Other', derived: 'Evaluation curves',
+};
+const ROLE_COLORS = {
+  uv: ['#1f5aa6', '#7b3294', '#00838f', '#5b6abf'],
+  cond: ['#a0522d', '#c46a3a'], pcond: ['#c98a52'], concb: ['#2e8540', '#5fa463'], ph: ['#b8860b'],
+  pressure: ['#c0392b', '#e67e22', '#8e44ad', '#16a085', '#7f8c8d', '#d35400'],
+  flow: ['#34495e', '#5d6d7e', '#2c7fb8', '#7fb3d5', '#45616e'],
+  temp: ['#d35400', '#e17055'],
+  other: ['#4e79a7', '#f28e2b', '#e15759', '#76b7b2', '#59a14f', '#edc948', '#b07aa1', '#9c755f'],
+  derived: ['#8c8c8c', '#9c755f', '#b07aa1', '#76b7b2'],
+};
+const RUN_COLORS = ['#1f5aa6', '#c0392b', '#2e8540', '#d4890a', '#6a3d9a', '#00838f', '#8c564b', '#d6457f'];
+const DASH_OPTS = [['solid', 'Solid'], ['dash', 'Dashed'], ['longdash', 'Long dash'], ['dot', 'Dotted'], ['dashdot', 'Dash-dot']];
+
+function defaultStyle(c, runIndex, roleIndex, usePrefs = true) {
+  const role = c.role;
+  let color, visible, dash = 'solid';
+  const width = role === 'uv' ? 1.25 : 1;
+  if (runIndex === 0) {
+    const pal = ROLE_COLORS[role] || ROLE_COLORS.other;
+    color = pal[roleIndex % pal.length];
+    visible = role === 'uv' || (role === 'cond' && roleIndex === 0) || (role === 'concb' && roleIndex === 0);
+    if (role === 'concb') dash = 'dash';
+  } else {
+    color = RUN_COLORS[runIndex % RUN_COLORS.length];
+    visible = role === 'uv' && roleIndex === 0;
+    if (role === 'cond') dash = 'dash';
+    if (role === 'concb') dash = 'dot';
+  }
+  const style = { visible, color, width, dash, label: '', ownAxis: false };
+  if (usePrefs && runIndex === 0) {
+    const p = Prefs.data.curves && Prefs.data.curves[c.name];
+    if (p) {
+      for (const k of ['visible', 'color', 'width', 'dash', 'label']) if (p[k] != null) style[k] = p[k];
+    }
+  }
+  return style;
+}
+
+let runSeq = 0, idSeq = 0;
+const newId = (p) => `${p}${++idSeq}`;
+function addRuns(parsed) {
+  const firstOfFile = new Set();
+  for (const r of parsed) {
+    r.id = `r${++runSeq}`;
+    r.index = state.runs.length;
+    r.visible = !firstOfFile.has(r.fileName);   // extra chromatograms of one result start hidden
+    firstOfFile.add(r.fileName);
+    const order = (c) => ROLE_ORDER.indexOf(c.role);
+    r.curves.sort((a, b) => order(a) - order(b) || a.number - b.number);
+    const counts = {};
+    r.curves.forEach((c, i) => {
+      c.run = r;
+      c.uid = `${r.id}:${c.number}:${i}`;
+      c.roleIndex = counts[c.role] = (counts[c.role] ?? -1) + 1;
+      c.style = defaultStyle(c, r.index, c.roleIndex);
+      let lo = Infinity, hi = -Infinity;
+      for (let k = 0; k < c.n; k++) { const v = c.y[k]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      c.yMin = lo; c.yMax = hi;
+    });
+    if (!r.curves.some((c) => c.style.visible)) r.curves[0].style.visible = true;
+    state.runs.push(r);
+  }
+}
+const runById = (id) => state.runs.find((r) => r.id === id) || null;
+function curveByUid(uid) { for (const r of state.runs) for (const c of r.curves) if (c.uid === uid) return c; return null; }
+function markerRun() {
+  const r = runById(state.markerRunId);
+  if (r && r.visible) return r;
+  return state.runs.find((x) => x.visible) || null;
+}
+function visibleCurves() {
+  const out = [];
+  for (const r of state.runs) if (r.visible) for (const c of r.curves) if (c.style.visible && c.n > 1) out.push(c);
+  return out;
+}
+function curveLabel(c) { return c.style.label || c.name; }
+function multiRunShown() { return state.runs.filter((r) => r.visible && r.curves.some((c) => c.style.visible)).length > 1; }
+function legendLabel(c, multi = multiRunShown()) {
+  const base = curveLabel(c);
+  return multi && !c.style.label ? `${base} (${c.run.label})` : base;
+}
+function defaultTitle() {
+  const shown = state.runs.filter((r) => r.visible);
+  if (shown.length === 1) return shown[0].label;
+  return '';
+}
+
+/* ---------------------------------------------------------------------
+   Units, numbers, x transforms
+   --------------------------------------------------------------------- */
+const unitLabel = (u) => (state.fig.volUnit === 'mL' ? String(u || '').replace(/\bml\b/g, 'mL') : String(u || ''));
+function xUnit() { return state.x.mode === 'time' ? 'min' : state.x.mode === 'cv' ? 'CV' : unitLabel('ml'); }
+function defaultXLabel() {
+  if (state.x.mode === 'time') return 'Time (min)';
+  if (state.x.mode === 'cv') return 'Column volumes (CV)';
+  return `Volume (${unitLabel('ml')})`;
+}
+function fmt(v, dec) {
+  if (!isNum(v)) return '–';
+  let s = v.toFixed(clamp(Math.round(dec), 0, 8));
+  if (/^-0(\.0*)?$/.test(s)) s = s.slice(1);
+  if (state.fig.decimalComma) s = s.replace('.', ',');
+  return s.replace('-', '\u2212');
+}
+function autoDec(v) {
+  const a = Math.abs(v);
+  return a >= 1000 ? 0 : a >= 100 ? 1 : a >= 10 ? 2 : a >= 1 ? 3 : 4;
+}
+const fmtAuto = (v) => fmt(v, autoDec(v));
+const roundInput = (v) => (isNum(v) ? Number(v.toPrecision(5)) : '');
+
+function xform(run) {
+  const m = state.x.mode;
+  let z = 0;
+  if (state.x.zero && run.injections.length) {
+    const inj = run.injections[Math.min(state.x.injIndex, run.injections.length - 1)];
+    z = m === 'time' ? inj.t : inj.v;
+    if (!isNum(z)) z = 0;
+  }
+  const cv = isNum(state.x.cv) && state.x.cv > 0 ? state.x.cv : run.cv;
+  const k = m === 'cv' ? 1 / (isNum(cv) && cv > 0 ? cv : 1) : 1;
+  return { k, z, time: m === 'time' };
+}
+const baseOf = (c) => (state.x.mode === 'time' && c.time ? c.time : c.vol);
+const monoOf = (c) => (state.x.mode === 'time' && c.time ? c.timeMono : c.volMono);
+function dispVT(run, v, t) { const T = xform(run); return ((T.time ? t : v) - T.z) * T.k; }
+function dispVol(run, v) { const T = xform(run); return ((T.time ? run.volToTime(v) : v) - T.z) * T.k; }
+function volOfDisp(run, X) { const T = xform(run); const b = X / T.k + T.z; return T.time ? run.timeToVol(b) : b; }
+function curveValueAt(c, X) { const T = xform(c.run); return interpAt(baseOf(c), c.y, X / T.k + T.z); }
+
+function fullExtent() {
+  let lo = Infinity, hi = -Infinity;
+  for (const c of visibleCurves()) {
+    const T = xform(c.run), b = baseOf(c);
+    lo = Math.min(lo, (b[0] - T.z) * T.k);
+    hi = Math.max(hi, (b[c.n - 1] - T.z) * T.k);
+  }
+  if (!isFinite(lo)) {
+    for (const r of state.runs) { lo = Math.min(lo, dispVT(r, r.vMin, r.tMin)); hi = Math.max(hi, dispVT(r, r.vMax, r.tMax)); }
+  }
+  if (!isFinite(lo)) { lo = 0; hi = 1; }
+  if (!(hi > lo)) hi = lo + 1;
+  return { x0: lo, x1: hi };
+}
+const currentView = () => state.view || fullExtent();
+
+/* ---------------------------------------------------------------------
+   Axes
+   --------------------------------------------------------------------- */
+const axisKeyOf = (c) => (c.style.ownAxis ? `c:${c.uid}` : `u:${c.unit || '-'}`);
+function axisCfg(key) {
+  if (!state.axes[key]) {
+    const p = (Prefs.data.axes || {})[key] || {};
+    state.axes[key] = { userSide: p.userSide || null, label: p.label || '', auto: true, min: null, max: null, show: true, zero: false };
+  }
+  return state.axes[key];
+}
+function activeAxes() {
+  const map = new Map();
+  for (const c of visibleCurves()) {
+    const key = axisKeyOf(c);
+    if (!map.has(key)) map.set(key, { key, unit: c.unit || '', curves: [], cfg: axisCfg(key) });
+    map.get(key).curves.push(c);
+  }
+  const list = [...map.values()];
+  let leftTaken = list.some((a) => a.cfg.userSide === 'left' && a.cfg.show !== false);
+  for (const a of list) {
+    if (a.cfg.userSide) a.side = a.cfg.userSide;
+    else if (!leftTaken && a.cfg.show !== false) { a.side = 'left'; leftTaken = true; }
+    else a.side = 'right';
+  }
+  return list;
+}
+function axisDefaultLabel(a) {
+  const u = unitLabel(a.unit);
+  const names = [...new Set(a.curves.map(curveLabel))];
+  let name;
+  if (names.length === 1) name = names[0];
+  else if (/AU$/i.test(a.unit)) name = 'Absorbance';
+  else if (/S\/cm/i.test(a.unit)) name = 'Conductivity';
+  else if (/MPa|bar|psi/i.test(a.unit)) name = 'Pressure';
+  else if (/\/(min|h)$/i.test(a.unit)) name = 'Flow';
+  else if (/°C/.test(a.unit)) name = 'Temperature';
+  else name = names.join(', ');
+  if (!u || /^ph$/i.test(name)) return name;
+  return `${name} (${u})`;
+}
+function curveRange(c, x0, x1) {
+  const y = c.y;
+  let i0 = 0, i1 = c.n - 1;
+  if (x0 != null && monoOf(c)) {
+    const T = xform(c.run), b = baseOf(c);
+    i0 = lowerBound(b, x0 / T.k + T.z);
+    i1 = upperBound(b, x1 / T.k + T.z) - 1;
+  }
+  let lo = Infinity, hi = -Infinity;
+  for (let i = i0; i <= i1; i++) { const v = y[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+  return [lo, hi];
+}
+function resolveAxisRange(a, view) {
+  const cfg = a.cfg;
+  if (!cfg.auto && isNum(cfg.min) && isNum(cfg.max) && cfg.max > cfg.min) { a.min = cfg.min; a.max = cfg.max; return; }
+  let lo = Infinity, hi = -Infinity;
+  for (const c of a.curves) {
+    const [l, u] = state.fig.fitY !== false ? curveRange(c, view.x0, view.x1) : curveRange(c);
+    if (l < lo) lo = l;
+    if (u > hi) hi = u;
+  }
+  if (!isFinite(lo) || !isFinite(hi)) { lo = 0; hi = 1; }
+  if (a.unit.trim() === '%' && lo >= -0.5 && hi <= 100.5) { lo = 0; hi = 100; }   // gradient axes stay 0-100 %
+  if (hi - lo < 1e-9 * Math.max(1, Math.abs(hi))) {                                // flat signal: show it against zero
+    if (lo >= 0) { lo = 0; hi = hi > 0 ? hi * 2 : 1; } else { hi = 0; lo = lo * 2; }
+  }
+  const span = hi - lo;
+  let mn = lo - span * 0.04, mx = hi + span * 0.06;
+  if (cfg.zero) { mn = 0; if (mx <= 0) mx = 1; }
+  a.min = mn; a.max = mx;
+}
+function niceTicks(lo, hi, maxCount) {
+  const span = hi - lo;
+  if (!(span > 0) || !isFinite(span)) return { values: [lo], step: 1, dec: 0, minor: 0.2 };
+  const raw = span / Math.max(1, maxCount);
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const r = raw / mag;
+  const m = r <= 1 ? 1 : r <= 2 ? 2 : r <= 2.5 ? 2.5 : r <= 5 ? 5 : 10;
+  const step = m * mag;
+  const dec = decimalsOf(step);
+  const i0 = Math.ceil(lo / step - 1e-9), i1 = Math.floor(hi / step + 1e-9);
+  const values = [];
+  for (let i = i0; i <= i1 && values.length < 200; i++) values.push(Number((i * step).toFixed(dec + 2)) + 0);
+  const minor = step / (m === 2 ? 4 : 5);
+  return { values, step, dec, minor };
+}
+
+/* ---------------------------------------------------------------------
+   Text measuring and painters (canvas for screen/PNG, SVG for vectors)
+   --------------------------------------------------------------------- */
+const FONT_FALLBACK = 'Arial, Helvetica, sans-serif';
+function fontFamilyCss(name) {
+  if (!name || name === 'system-ui') return `system-ui, ${FONT_FALLBACK}`;
+  return `"${String(name).replace(/["\\]/g, '')}", ${FONT_FALLBACK}`;
+}
+const measureCtx = document.createElement('canvas').getContext('2d');
+let measureFont = '';
+function textWidth(s, px, weight = 400) {
+  const f = `${weight} ${px}px ${fontFamilyCss(state.fig.font)}`;
+  if (f !== measureFont) { measureCtx.font = f; measureFont = f; }
+  return measureCtx.measureText(String(s)).width;
+}
+function fitText(s, maxW, px) {
+  if (maxW < px * 1.6) return '';
+  if (textWidth(s, px) <= maxW) return s;
+  let t = s;
+  while (t.length > 2 && textWidth(t + '…', px) > maxW) t = t.slice(0, -1);
+  return t.length > 2 ? t.trimEnd() + '…' : '';
+}
+const baselineShift = (b, size) => (b === 'middle' ? 0.36 * size : b === 'top' ? 0.74 * size : b === 'bottom' ? -0.22 * size : 0);
+function dashArray(kind, w) {
+  const u = Math.max(1, w);
+  switch (kind) {
+    case 'dash': return [4.5 * u, 3 * u];
+    case 'longdash': return [9 * u, 4 * u];
+    case 'dot': return [0.01, 2.4 * u];
+    case 'dashdot': return [5 * u, 2.5 * u, 0.01, 2.5 * u];
+    default: return null;
+  }
+}
+const capOf = (kind) => (kind === 'dot' || kind === 'dashdot' ? 'round' : 'butt');
+
+class CanvasPainter {
+  constructor(ctx) { this.c = ctx; }
+  begin(W, H, bg) { this.c.save(); if (bg) { this.c.fillStyle = bg; this.c.fillRect(0, 0, W, H); } }
+  end() { this.c.restore(); }
+  group() {}
+  endGroup() {}
+  clip(r) { const c = this.c; c.save(); c.beginPath(); c.rect(r.x, r.y, r.w, r.h); c.clip(); }
+  unclip() { this.c.restore(); }
+  _stroke(st) {
+    const c = this.c;
+    c.strokeStyle = st.stroke; c.lineWidth = st.width || 1;
+    c.setLineDash(st.dash || []); c.lineJoin = st.join || 'round'; c.lineCap = st.cap || 'butt';
+    c.globalAlpha = st.opacity ?? 1; c.stroke(); c.globalAlpha = 1; c.setLineDash([]);
+  }
+  line(x1, y1, x2, y2, st) { const c = this.c; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); this._stroke(st); }
+  rect(x, y, w, hh, st) {
+    const c = this.c;
+    if (st.fill) { c.globalAlpha = st.fillOpacity ?? 1; c.fillStyle = st.fill; c.fillRect(x, y, w, hh); c.globalAlpha = 1; }
+    if (st.stroke) { c.beginPath(); c.rect(x, y, w, hh); this._stroke({ ...st, join: 'miter' }); }
+  }
+  path(pts, st, close) {
+    const c = this.c;
+    c.beginPath();
+    let pen = false;
+    for (let i = 0; i < pts.length; i += 2) {
+      const x = pts[i], y = pts[i + 1];
+      if (x !== x || y !== y) { pen = false; continue; }
+      if (pen) c.lineTo(x, y); else { c.moveTo(x, y); pen = true; }
+    }
+    if (close) c.closePath();
+    if (st.fill) { c.globalAlpha = st.fillOpacity ?? 1; c.fillStyle = st.fill; c.fill(); c.globalAlpha = 1; }
+    if (st.stroke) this._stroke(st);
+  }
+  text(str, x, y, o) {
+    const c = this.c;
+    c.save();
+    c.translate(x, y);
+    if (o.rotate) c.rotate(o.rotate * Math.PI / 180);
+    c.font = `${o.weight || 400} ${o.size}px ${fontFamilyCss(state.fig.font)}`;
+    c.fillStyle = o.color || '#000';
+    c.textAlign = o.align || 'left';
+    c.textBaseline = 'alphabetic';
+    c.fillText(String(str), 0, baselineShift(o.baseline, o.size));
+    c.restore();
+  }
+}
+
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const r2 = (v) => Math.round(v * 100) / 100;
+class SvgPainter {
+  constructor() { this.out = []; this.defs = []; this.n = 0; this.ids = new Set(); }
+  begin(W, H, bg) { if (bg) this.out.push(`<rect x="0" y="0" width="${r2(W)}" height="${r2(H)}" fill="${bg}"/>`); }
+  end() {}
+  group(name) {
+    let id = String(name).replace(/[^\w-]+/g, '_').replace(/^([^A-Za-z_])/, '_$1').slice(0, 60) || 'g';
+    let k = id, i = 2;
+    while (this.ids.has(k)) k = `${id}_${i++}`;
+    this.ids.add(k);
+    this.out.push(`<g id="${k}">`);
+  }
+  endGroup() { this.out.push('</g>'); }
+  clip(r) {
+    const id = `clip${++this.n}`;
+    this.defs.push(`<clipPath id="${id}"><rect x="${r2(r.x)}" y="${r2(r.y)}" width="${r2(r.w)}" height="${r2(r.h)}"/></clipPath>`);
+    this.out.push(`<g clip-path="url(#${id})">`);
+  }
+  unclip() { this.out.push('</g>'); }
+  _st(st) {
+    let s = '';
+    if (st.stroke) {
+      s += ` stroke="${st.stroke}" stroke-width="${r2(st.width || 1)}"`;
+      if (st.dash && st.dash.length) s += ` stroke-dasharray="${st.dash.map(r2).join(' ')}"`;
+      if (st.cap && st.cap !== 'butt') s += ` stroke-linecap="${st.cap}"`;
+      if (st.join) s += ` stroke-linejoin="${st.join}"`;
+      if (st.opacity != null && st.opacity < 1) s += ` stroke-opacity="${st.opacity}"`;
+    }
+    s += st.fill ? ` fill="${st.fill}"${st.fillOpacity != null && st.fillOpacity < 1 ? ` fill-opacity="${r2(st.fillOpacity)}"` : ''}` : ' fill="none"';
+    return s;
+  }
+  line(x1, y1, x2, y2, st) { this.out.push(`<line x1="${r2(x1)}" y1="${r2(y1)}" x2="${r2(x2)}" y2="${r2(y2)}"${this._st(st)}/>`); }
+  rect(x, y, w, hh, st) { this.out.push(`<rect x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="${r2(hh)}"${this._st(st)}/>`); }
+  path(pts, st, close) {
+    const d = [];
+    let pen = false;
+    for (let i = 0; i < pts.length; i += 2) {
+      const x = pts[i], y = pts[i + 1];
+      if (x !== x || y !== y) { pen = false; continue; }
+      d.push((pen ? 'L' : 'M') + r2(x) + ' ' + r2(y));
+      pen = true;
+    }
+    if (!d.length) return;
+    if (close) d.push('Z');
+    this.out.push(`<path d="${d.join('')}"${this._st({ join: 'round', ...st })}/>`);
+  }
+  text(str, x, y, o) {
+    const anchor = o.align === 'center' ? 'middle' : o.align === 'right' ? 'end' : 'start';
+    const tr = o.rotate ? ` transform="translate(${r2(x)} ${r2(y)}) rotate(${o.rotate})"` : '';
+    const px = o.rotate ? 0 : r2(x), py = r2((o.rotate ? 0 : y) + baselineShift(o.baseline, o.size));
+    const w = o.weight && o.weight >= 600 ? ' font-weight="bold"' : '';
+    this.out.push(`<text x="${px}" y="${py}"${tr} font-size="${r2(o.size)}"${w} text-anchor="${anchor}" fill="${o.color || '#000'}">${esc(str)}</text>`);
+  }
+  toString(W, H, phys) {
+    const wa = phys ? `${phys.w}${phys.u}` : `${r2(W)}`;
+    const ha = phys ? `${phys.h}${phys.u}` : `${r2(H)}`;
+    const ff = fontFamilyCss(state.fig.font).replace(/"/g, "'");
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${wa}" height="${ha}" viewBox="0 0 ${r2(W)} ${r2(H)}" font-family="${ff}">\n`
+      + (this.defs.length ? `<defs>${this.defs.join('')}</defs>\n` : '') + this.out.join('\n') + '\n</svg>\n';
+  }
+}
+
+/* ---------------------------------------------------------------------
+   Figure layout + drawing (shared by screen, PNG and SVG)
+   --------------------------------------------------------------------- */
+function figureSizePx() {
+  const F = state.fig;
+  if (F.sizeMode !== 'fixed') return null;
+  const f = F.sizeUnit === 'cm' ? 96 / 2.54 : F.sizeUnit === 'in' ? 96 : 1;
+  return { W: Math.max(160, Math.round(F.width * f)), H: Math.max(110, Math.round(F.height * f)) };
+}
+
+function curvePixels(c, a, view, D, res) {
+  const T = xform(c.run), b = baseOf(c), y = c.y, n = c.n;
+  const span = view.x1 - view.x0;
+  let i0 = 0, i1 = n - 1;
+  const mono = monoOf(c);
+  if (mono) {
+    i0 = Math.max(0, lowerBound(b, view.x0 / T.k + T.z) - 1);
+    i1 = Math.min(n - 1, upperBound(b, view.x1 / T.k + T.z));
+  }
+  const xpx = (i) => D.x + ((b[i] - T.z) * T.k - view.x0) / span * D.w;
+  const Y = a.Y;
+  const count = i1 - i0 + 1;
+  const cols = Math.max(1, Math.ceil(D.w * res));
+  if (count <= cols * 4 || !mono) {
+    const out = new Float64Array(Math.max(0, count) * 2);
+    let j = 0;
+    for (let i = i0; i <= i1; i++) { const v = y[i]; out[j++] = xpx(i); out[j++] = v === v ? Y(v) : NaN; }
+    return out;
+  }
+  const out = [];
+  let col = null, fi = -1, li = -1, mi = -1, xi = -1, mn = 0, mx = 0;
+  const flush = () => {
+    if (fi < 0) return;
+    const idx = [fi, mi, xi, li].sort((p, q) => p - q);
+    let prev = -1;
+    for (const i of idx) { if (i !== prev) out.push(xpx(i), Y(y[i])); prev = i; }
+    fi = -1;
+  };
+  for (let i = i0; i <= i1; i++) {
+    const v = y[i];
+    if (v !== v) { flush(); out.push(NaN, NaN); col = null; continue; }
+    const cc = Math.floor((xpx(i) - D.x) * res);
+    if (cc !== col) { flush(); col = cc; fi = li = mi = xi = i; mn = mx = v; }
+    else { li = i; if (v < mn) { mn = v; mi = i; } if (v > mx) { mx = v; xi = i; } }
+  }
+  flush();
+  return out;
+}
+
+function layoutLegend(entries, size, maxW) {
+  const sw = Math.round(size * 2.1), gapIn = Math.round(size * 0.5), rowH = Math.round(size * 1.5);
+  const colGap = Math.round(size * 1.6), pad = Math.round(size * 0.6);
+  const items = entries.map((e) => ({ ...e, w: sw + gapIn + textWidth(e.text, size) }));
+  if (maxW) {
+    const rows = [];
+    let row = [], rw = 0;
+    for (const it of items) {
+      const add = (row.length ? colGap : 0) + it.w;
+      if (row.length && rw + add > maxW) { rows.push({ items: row, w: rw }); row = [it]; rw = it.w; }
+      else { row.push(it); rw += add; }
+    }
+    if (row.length) rows.push({ items: row, w: rw });
+    const w = Math.max(...rows.map((r) => r.w));
+    rows.forEach((r, ri) => {
+      let cx = (w - r.w) / 2;
+      for (const it of r.items) { it.x = cx; it.y = ri * rowH + rowH / 2; cx += it.w + colGap; }
+    });
+    return { mode: 'h', items, w, h: rows.length * rowH, sw, gapIn };
+  }
+  const w = Math.max(...items.map((i) => i.w)) + pad * 2;
+  items.forEach((it, i) => { it.x = pad; it.y = pad + i * rowH + rowH / 2; });
+  return { mode: 'v', items, w, h: items.length * rowH + pad * 2 - Math.round(size * 0.2), sw, gapIn };
+}
+
+function fracText(f, mode) {
+  if (mode === 'full') return f.label;
+  if (mode === 'number') return f.waste ? 'W' : String(f.seq);
+  return f.short;
+}
+function maxFracLabelW(fr, px, mode) {
+  let w = 0;
+  for (const f of fr) if (!f.waste || state.markers.fracWaste) w = Math.max(w, textWidth(fracText(f, mode), px));
+  return w;
+}
+function shadeColor(hex, k = 0.45) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return '#333333';
+  const n = parseInt(m[1], 16);
+  const ch = (s) => Math.round(((n >> s) & 255) * k).toString(16).padStart(2, '0');
+  return `#${ch(16)}${ch(8)}${ch(0)}`;
+}
+
+function drawFigure(p, W, H, res, opt = {}) {
+  const F = state.fig, M = state.markers;
+  const ink = F.ink || '#1a1a1a';
+  p.begin(W, H, opt.transparent ? null : F.bg);
+  const geo = { W, H, axes: [], ann: [], legend: null, frame: null, data: null, track: null, view: null };
+  const curves = visibleCurves();
+  if (!curves.length) {
+    p.text('Switch on at least one curve in the Curves tab.', W / 2, H / 2, { size: 13, color: '#777777', align: 'center', baseline: 'middle' });
+    p.end();
+    return geo;
+  }
+  const fz = {
+    tick: F.tickPt * PT, label: F.labelPt * PT, title: F.titlePt * PT, legend: F.legendPt * PT,
+    frac: M.fracPt * PT, phase: M.phasePt * PT,
+  };
+  const aw = Math.max(0.4, F.axisPt * PT);
+  const tickLen = Math.max(3, Math.round(fz.tick * 0.45));
+  const tickOut = F.ticksDir === 'out' ? tickLen : 0;
+  const view = currentView();
+  geo.view = view;
+  const mrun = markerRun();
+  const multi = multiRunShown();
+  const pad = Math.round(clamp(fz.tick * 1.1, 8, 28));
+  let top = pad, bottom = H - pad;
+  const left = pad;
+  let right = W - pad;
+
+  // title
+  const titleText = F.titleOn ? (F.title || defaultTitle()) : '';
+  let titleY = 0;
+  if (titleText) { titleY = top + fz.title * 0.8; top += Math.round(fz.title * 1.3) + 4; }
+
+  // legend outside
+  const entries = F.legend === 'off' ? [] : curves.map((c) => ({ c, text: legendLabel(c, multi) }));
+  let lg = null;
+  if (entries.length) {
+    if (F.legend === 'top') {
+      lg = layoutLegend(entries, fz.legend, W - 2 * pad);
+      lg.x = Math.round((W - lg.w) / 2); lg.y = top;
+      top += lg.h + Math.round(fz.legend * 0.45);
+    } else if (F.legend === 'right') {
+      lg = layoutLegend(entries, fz.legend, null);
+      right -= lg.w + Math.round(fz.legend);
+    } else lg = layoutLegend(entries, fz.legend, null);
+  }
+
+  // method phases strip
+  const phases = mrun && M.phases !== 'off' ? mrun.phases : [];
+  let strip = null;
+  if (M.phases === 'strip' && phases.length) { const sh = Math.round(fz.phase * 1.8); strip = { y: top, h: sh }; top += sh; }
+
+  // bottom: x title, tick labels
+  const xTitle = state.x.label || defaultXLabel();
+  if (xTitle) bottom -= Math.round(fz.label * 1.3) + 2;
+  bottom -= tickOut + 3 + Math.round(fz.tick * 1.05);
+  const frameTop = top, frameBottom = bottom;
+
+  // fraction strip below the curves
+  const fr = mrun && M.fractions ? mrun.fractions : [];
+  let trackH = 0;
+  if (fr.length && M.fracDisplay === 'track') {
+    const lab = M.fracLabels === 'none' ? 0 : (M.fracVertical ? maxFracLabelW(fr, fz.frac, M.fracLabels) : fz.frac);
+    trackH = Math.ceil(tickLen * 1.3 + (lab ? lab + 5 : 1) + 2);
+  }
+  const dataTop = frameTop;
+  const dataH = Math.max(24, frameBottom - trackH - frameTop);
+  const dataBottom = dataTop + dataH;
+
+  // y axes
+  const axes = activeAxes();
+  const shown = axes.filter((a) => a.cfg.show !== false);
+  const colorAxes = F.axisColor && shown.length > 1;
+  for (const a of axes) {
+    resolveAxisRange(a, view);
+    a.ticks = niceTicks(a.min, a.max, Math.max(2, Math.floor(dataH / (fz.tick * 2.8))));
+    a.labels = a.ticks.values.map((v) => fmt(v, a.ticks.dec));
+    a.labelW = a.labels.reduce((m, s) => Math.max(m, textWidth(s, fz.tick)), 0);
+    a.title = a.cfg.label || axisDefaultLabel(a);
+    a.width = tickOut + 4 + a.labelW + (a.title ? 6 + Math.round(fz.label * 1.2) : 0);
+    const c0 = a.curves[0].style.color;
+    a.color = colorAxes && a.curves.every((c) => c.style.color === c0) ? c0 : ink;
+  }
+  const gap = Math.round(fz.tick * 1.1);
+  const L = shown.filter((a) => a.side === 'left'), R = shown.filter((a) => a.side !== 'left');
+  let lw = 0, rw = 0;
+  L.forEach((a, i) => { a.offset = lw; lw += a.width + (i < L.length - 1 ? gap : 0); });
+  R.forEach((a, i) => { a.offset = rw; rw += a.width + (i < R.length - 1 ? gap : 0); });
+  const minSide = Math.ceil(textWidth(fmt(view.x1, 1), fz.tick) / 2) + 2;
+  const frameX = left + Math.max(lw, minSide);
+  const frameW = Math.max(40, right - Math.max(rw, minSide) - frameX);
+  const frame = { x: frameX, y: frameTop, w: frameW, h: frameBottom - frameTop };
+  const D = { x: frameX, y: dataTop, w: frameW, h: dataH };
+  const track = trackH ? { x: frameX, y: dataBottom, w: frameW, h: trackH } : null;
+  const span = view.x1 - view.x0;
+  const X = (v) => frameX + (v - view.x0) / span * frameW;
+  for (const a of axes) { const k = dataH / (a.max - a.min); a.Y = (v) => dataBottom - (v - a.min) * k; }
+  const axisOf = new Map();
+  for (const a of axes) for (const c of a.curves) axisOf.set(c, a);
+  Object.assign(geo, { frame, data: D, track, axes, X, invX: (px) => view.x0 + (px - frameX) / frameW * span });
+
+  // x ticks with overlap control
+  let maxX = Math.max(2, Math.floor(frameW / (textWidth(fmt(view.x1, 1), fz.tick) + fz.tick * 2.4)));
+  let xt;
+  for (let tries = 0; tries < 6; tries++) {
+    xt = niceTicks(view.x0, view.x1, maxX);
+    xt.labels = xt.values.map((v) => fmt(v, xt.dec));
+    let ok = true, lastR = -Infinity;
+    for (let i = 0; i < xt.values.length; i++) {
+      const w = textWidth(xt.labels[i], fz.tick), x = X(xt.values[i]);
+      if (x - w / 2 < lastR + fz.tick * 0.6) { ok = false; break; }
+      lastR = x + w / 2;
+    }
+    if (ok) break;
+    maxX = Math.max(2, Math.floor(maxX * 0.7));
+  }
+
+  const hair = Math.max(0.5, aw * 0.75);
+
+  // 1. shaded regions
+  for (const rg of state.regions) {
+    const run = runById(rg.runId);
+    if (!run || !run.visible) continue;
+    let x0 = X(dispVol(run, rg.v0)), x1 = X(dispVol(run, rg.v1));
+    if (x1 < x0) [x0, x1] = [x1, x0];
+    x0 = Math.max(x0, D.x); x1 = Math.min(x1, D.x + D.w);
+    if (x1 - x0 < 0.3) continue;
+    p.rect(x0, D.y, x1 - x0, D.h + trackH, { fill: rg.color, fillOpacity: rg.opacity });
+    if (rg.label) p.text(fitText(rg.label, Math.max(x1 - x0, 60), fz.tick) || rg.label, (x0 + x1) / 2, D.y + 3, { size: fz.tick, color: shadeColor(rg.color, 0.55), align: 'center', baseline: 'top' });
+  }
+
+  // 2. grid
+  if (F.grid !== 'off') {
+    const gs = { stroke: '#d4d4d4', width: hair };
+    if (F.grid === 'x' || F.grid === 'both') for (const v of xt.values) { const x = X(v); if (x > D.x + 1 && x < D.x + D.w - 1) p.line(x, D.y, x, D.y + D.h, gs); }
+    const ga = L[0] || R[0];
+    if (ga && (F.grid === 'y' || F.grid === 'both')) for (const v of ga.ticks.values) { const y = ga.Y(v); if (y > D.y + 1 && y < D.y + D.h - 1) p.line(D.x, y, D.x + D.w, y, gs); }
+  }
+
+  // 3. phase boundaries
+  const phaseXs = [];
+  if (phases.length) {
+    let last = -Infinity;
+    for (const ph of phases) {
+      const x = X(dispVT(mrun, ph.v0, ph.t0)), x1 = X(dispVT(mrun, ph.v1, ph.t1));
+      if (x1 - x < 0.5) continue;
+      if (x > D.x + 1 && x < D.x + D.w - 1 && x - last > 1) { phaseXs.push({ x, ph }); last = x; }
+    }
+    if (M.phases === 'lines' || (M.phases === 'strip' && M.phaseLines)) {
+      const st = M.phases === 'lines' ? { stroke: '#808080', width: aw, dash: [4 * aw, 3 * aw] } : { stroke: '#a3a3a3', width: hair, dash: [1.5, 2.5] };
+      for (const { x } of phaseXs) p.line(x, D.y, x, D.y + D.h, st);
+    }
+  }
+
+  // 4. UNICORN peak areas
+  if (M.peakFill && mrun && mrun.peakTables.length) {
+    const tbl = mrun.peakTables[0];
+    const dc = mrun.curves.find((c) => c.number === tbl.dataCurve);
+    const bc = mrun.curves.find((c) => c.number === tbl.baseCurve);
+    const a = dc && axisOf.get(dc);
+    if (dc && a) {
+      p.clip(D);
+      for (const pk of tbl.peaks) {
+        const xa = dispVol(mrun, pk.v0), xb = dispVol(mrun, pk.v1);
+        if (!isNum(xa) || !isNum(xb) || xb < view.x0 || xa > view.x1) continue;
+        const T = xform(mrun), b = baseOf(dc);
+        const i0 = lowerBound(b, xa / T.k + T.z), i1 = upperBound(b, xb / T.k + T.z) - 1;
+        const step = Math.max(1, Math.floor((i1 - i0) / Math.max(50, D.w * res)));
+        const up = [], dn = [];
+        for (let i = i0; i <= i1; i += step) {
+          const Xd = (b[i] - T.z) * T.k;
+          up.push(X(Xd), a.Y(dc.y[i]));
+          const bv = bc ? curveValueAt(bc, Xd) : 0;
+          dn.push(X(Xd), a.Y(isNum(bv) ? bv : 0));
+        }
+        const pts = up;
+        for (let j = dn.length - 2; j >= 0; j -= 2) pts.push(dn[j], dn[j + 1]);
+        p.path(pts, { fill: dc.style.color, fillOpacity: 0.18 }, true);
+      }
+      p.unclip();
+    }
+  }
+
+  // 5. curves (first in the list ends up on top)
+  p.clip(D);
+  for (let i = curves.length - 1; i >= 0; i--) {
+    const c = curves[i], a = axisOf.get(c);
+    if (!a) continue;
+    const w = c.style.width * PT;
+    p.group(`curve ${legendLabel(c, multi)}`);
+    p.path(curvePixels(c, a, view, D, res), { stroke: c.style.color, width: w, dash: dashArray(c.style.dash, w), cap: capOf(c.style.dash), join: 'round' });
+    p.endGroup();
+  }
+  p.unclip();
+
+  // 6. injection and marks
+  const evSize = fz.frac * 1.05;
+  if (M.injection && mrun) {
+    for (const inj of mrun.injections) {
+      const x = X(dispVT(mrun, inj.v, inj.t));
+      if (x < D.x - 0.5 || x > D.x + D.w + 0.5) continue;
+      p.line(x, D.y, x, D.y + D.h, { stroke: '#555555', width: aw, dash: [4 * aw, 3 * aw] });
+      if (M.injLabel) p.text(M.injLabel, x - 2.5, D.y + 4, { size: evSize, color: '#555555', align: 'right', baseline: 'bottom', rotate: -90 });
+    }
+  }
+  if (M.marks && mrun) {
+    for (const mk of mrun.marks) {
+      const x = X(dispVT(mrun, mk.v, mk.t));
+      if (x < D.x || x > D.x + D.w) continue;
+      p.path([x - 3.5, D.y, x + 3.5, D.y, x, D.y + 6], { fill: '#555555' }, true);
+      if (mk.label && mk.label !== 'Mark') p.text(mk.label, x + 2.5, D.y + 9, { size: evSize, color: '#555555', align: 'right', baseline: 'top', rotate: -90 });
+    }
+  }
+
+  // 7. phase labels in "lines" mode
+  if (M.phases === 'lines') {
+    for (let i = 0; i < phases.length; i++) {
+      const ph = phases[i];
+      const xa = Math.max(X(dispVT(mrun, ph.v0, ph.t0)), D.x), xb = Math.min(X(dispVT(mrun, ph.v1, ph.t1)), D.x + D.w);
+      if (xb - xa < fz.phase * 1.4) continue;
+      p.text(fitText(ph.name, D.h * 0.6, fz.phase) || '', xa + 2.5, D.y + 4, { size: fz.phase, color: '#555555', align: 'right', baseline: 'top', rotate: -90 });
+    }
+  }
+
+  // 8. fractions
+  if (fr.length) drawFractions(p, fr, mrun, X, D, M.fracDisplay === 'track' ? frame.y + frame.h : D.y + D.h, fz, tickLen, aw, view);
+
+  // 9. annotations
+  for (const an of state.annotations) {
+    const run = runById(an.runId);
+    if (!run || !run.visible) continue;
+    const size = (an.size || 8) * PT;
+    const color = an.color || ink;
+    if (an.kind === 'peak') {
+      const c = curveByUid(an.curveUid);
+      const a = c && axisOf.get(c);
+      if (!a) continue;
+      const Xd = dispVol(run, an.v), px = X(Xd);
+      if (!(px >= D.x && px <= D.x + D.w)) continue;
+      const yv = curveValueAt(c, Xd);
+      if (!isNum(yv)) continue;
+      const py = a.Y(yv);
+      const dx = an.dx || 0, dy = an.dy ?? -5;
+      const text = an.auto ? fmt(Xd, state.x.mode === 'cv' ? 2 : 1) : an.text;
+      const tx = px + dx, ty = py + dy;
+      const w = textWidth(text, size);
+      if (Math.hypot(dx, dy + 5) > 10) p.line(px, py - 1.5, tx, ty + 1, { stroke: color, width: hair });
+      p.text(text, tx, ty, { size, color, align: 'center', baseline: 'bottom' });
+      geo.ann.push({ id: an.id, x: tx - w / 2 - 3, y: ty - size * 1.1, w: w + 6, h: size * 1.35 });
+    } else {
+      const px = X(dispVol(run, an.v)), py = D.y + an.fy * D.h;
+      const w = textWidth(an.text, size, an.bold ? 600 : 400);
+      p.text(an.text, px, py, { size, color, align: 'left', baseline: 'middle', weight: an.bold ? 600 : 400 });
+      geo.ann.push({ id: an.id, x: px - 3, y: py - size * 0.75, w: w + 6, h: size * 1.5 });
+    }
+  }
+
+  // 10. frame, axes, ticks, titles
+  const st = { stroke: ink, width: aw, cap: 'square' };
+  if (F.frame === 'box') p.rect(frame.x, frame.y, frame.w, frame.h, { stroke: ink, width: aw });
+  else {
+    p.line(frame.x, frame.y + frame.h, frame.x + frame.w, frame.y + frame.h, st);
+    if (L.length) p.line(frame.x, D.y, frame.x, frame.y + frame.h, st);
+    if (R.length) p.line(frame.x + frame.w, D.y, frame.x + frame.w, frame.y + frame.h, st);
+  }
+  if (track) p.line(frame.x, track.y, frame.x + frame.w, track.y, { stroke: '#b5b5b5', width: hair });
+  const yb = frame.y + frame.h, dir = F.ticksDir === 'out' ? 1 : -1;
+  if (F.minorTicks) {
+    const s0 = Math.ceil(view.x0 / xt.minor - 1e-9);
+    for (let i = s0; ; i++) {
+      const v = i * xt.minor;
+      if (v > view.x1 + 1e-9) break;
+      const x = X(v);
+      if (x >= frame.x - 0.1 && x <= frame.x + frame.w + 0.1) p.line(x, yb, x, yb + dir * tickLen * 0.55, st);
+    }
+  }
+  for (let i = 0; i < xt.values.length; i++) {
+    const x = X(xt.values[i]);
+    if (x < frame.x - 0.5 || x > frame.x + frame.w + 0.5) continue;
+    p.line(x, yb, x, yb + dir * tickLen, st);
+    p.text(xt.labels[i], x, yb + tickOut + 3, { size: fz.tick, color: ink, align: 'center', baseline: 'top' });
+  }
+  if (xTitle) p.text(xTitle, frame.x + frame.w / 2, H - pad, { size: fz.label, color: ink, align: 'center', baseline: 'bottom' });
+
+  for (const a of [...L, ...R]) {
+    const isL = a.side === 'left', sgn = isL ? -1 : 1;
+    const ax = isL ? frame.x - a.offset : frame.x + frame.w + a.offset;
+    const col = a.color || ink;
+    const s2 = { stroke: col, width: aw, cap: 'square' };
+    if (a.offset > 0) p.line(ax, D.y, ax, D.y + D.h, s2);
+    if (F.minorTicks) {
+      const s0 = Math.ceil(a.min / a.ticks.minor - 1e-9);
+      for (let i = s0; i < s0 + 2000; i++) {
+        const v = i * a.ticks.minor;
+        if (v > a.max + 1e-12) break;
+        const y = a.Y(v);
+        p.line(ax, y, ax + sgn * dir * tickLen * 0.55, y, s2);
+      }
+    }
+    for (let i = 0; i < a.ticks.values.length; i++) {
+      const y = a.Y(a.ticks.values[i]);
+      if (y < D.y - 0.5 || y > D.y + D.h + 0.5) continue;
+      p.line(ax, y, ax + sgn * dir * tickLen, y, s2);
+      p.text(a.labels[i], ax + sgn * (tickOut + 3), y, { size: fz.tick, color: col, align: isL ? 'right' : 'left', baseline: 'middle' });
+    }
+    if (a.title) {
+      const tx = ax + sgn * (tickOut + 4 + a.labelW + 6 + fz.label * 0.6);
+      p.text(fitText(a.title, D.h, fz.label) || a.title, tx, D.y + D.h / 2, { size: fz.label, color: col, align: 'center', baseline: 'middle', rotate: -90 });
+    }
+    a.ax = ax;
+    a.hit = isL ? { x: ax - a.width, y: D.y, w: a.width, h: D.h } : { x: ax, y: D.y, w: a.width, h: D.h };
+  }
+
+  // 11. phase strip
+  if (strip) {
+    const fills = ['#eef0f2', '#dde1e6'];
+    p.clip({ x: frame.x, y: strip.y, w: frame.w, h: strip.h });
+    phases.forEach((ph, i) => {
+      const xa = X(dispVT(mrun, ph.v0, ph.t0)), xb = X(dispVT(mrun, ph.v1, ph.t1));
+      const ca = Math.max(xa, frame.x), cb = Math.min(xb, frame.x + frame.w);
+      if (cb - ca < 0.3) return;
+      p.rect(ca, strip.y, cb - ca, strip.h, { fill: fills[i % 2] });
+      if (xa > frame.x + 0.5) p.line(xa, strip.y, xa, strip.y + strip.h, { stroke: '#8c949c', width: hair });
+      const lab = fitText(ph.name, cb - ca - 6, fz.phase);
+      if (lab) p.text(lab, (ca + cb) / 2, strip.y + strip.h / 2, { size: fz.phase, color: '#2f343a', align: 'center', baseline: 'middle' });
+    });
+    p.unclip();
+    if (F.frame === 'box') p.rect(frame.x, strip.y, frame.w, strip.h, { stroke: ink, width: aw });
+    geo.strip = { x: frame.x, y: strip.y, w: frame.w, h: strip.h };
+  }
+
+  // 12. legend
+  if (lg) {
+    if (F.legend === 'right') { lg.x = W - pad - lg.w; lg.y = D.y; }
+    if (F.legend === 'inside') {
+      const fx = isNum(F.legendFx) ? F.legendFx : null, fy = isNum(F.legendFy) ? F.legendFy : null;
+      lg.x = fx == null ? D.x + D.w - lg.w - 8 : D.x + fx * D.w;
+      lg.y = fy == null ? D.y + 8 : D.y + fy * D.h;
+      lg.x = clamp(lg.x, D.x + 1, Math.max(D.x + 1, D.x + D.w - lg.w - 1));
+      lg.y = clamp(lg.y, D.y + 1, Math.max(D.y + 1, D.y + D.h - lg.h - 1));
+      if (F.legendBox) p.rect(lg.x, lg.y, lg.w, lg.h, { fill: '#ffffff', fillOpacity: 0.88, stroke: '#bdbdbd', width: hair });
+    }
+    for (const it of lg.items) {
+      const lx = lg.x + it.x, ly = lg.y + it.y, c = it.c, w = Math.max(0.75, c.style.width * PT);
+      p.line(lx, ly, lx + lg.sw, ly, { stroke: c.style.color, width: w, dash: dashArray(c.style.dash, w), cap: capOf(c.style.dash) });
+      p.text(it.text, lx + lg.sw + lg.gapIn, ly, { size: fz.legend, color: ink, align: 'left', baseline: 'middle' });
+    }
+    geo.legend = { x: lg.x, y: lg.y, w: lg.w, h: lg.h, draggable: F.legend === 'inside' };
+  }
+
+  // 13. title
+  if (titleText) p.text(titleText, W / 2, titleY, { size: fz.title, color: ink, align: 'center', baseline: 'alphabetic', weight: 600 });
+
+  p.end();
+  return geo;
+}
+
+function drawFractions(p, fr, run, X, D, base, fz, tickLen, aw, view) {
+  const M = state.markers;
+  const color = M.fracColor || '#4d4d4d';
+  const tl = Math.round(tickLen * 1.3);
+  const st = { stroke: color, width: Math.max(0.5, aw * 0.9) };
+  const xl = D.x - 0.01, xr = D.x + D.w + 0.01;
+  const pos = fr.map((f) => ({ f, a: X(dispVT(run, f.v, f.t)), b: X(dispVT(run, f.v1, f.t1)) }));
+  for (const q of pos) if (q.a >= xl && q.a <= xr) p.line(q.a, base, q.a, base - tl, st);
+  const last = pos[pos.length - 1];
+  if (last && last.b >= xl && last.b <= xr) p.line(last.b, base, last.b, base - tl, st);
+  if (M.fracLabels === 'none') return;
+  const items = pos.filter((q) => !q.f.waste || M.fracWaste).map((q) => ({ ...q, cx: (q.a + q.b) / 2 }));
+  const inView = items.filter((q) => q.cx >= D.x && q.cx <= D.x + D.w);
+  if (!inView.length) return;
+  let stride = Math.max(1, M.fracEvery | 0);
+  const minGap = M.fracVertical ? fz.frac * 1.25 : 0;
+  if (!(M.fracEvery > 0)) {
+    const gaps = [];
+    for (let i = 1; i < inView.length; i++) gaps.push(inView[i].cx - inView[i - 1].cx);
+    const typical = median(gaps.filter((g) => g > 0));
+    if (M.fracVertical && isNum(typical)) stride = Math.max(1, Math.ceil(minGap / typical));
+    else if (!M.fracVertical && isNum(typical)) {
+      const wmax = Math.max(...inView.map((q) => textWidth(fracText(q.f, M.fracLabels), fz.frac)));
+      stride = Math.max(1, Math.ceil((wmax + fz.frac * 0.5) / typical));
+    }
+  }
+  let lastEdge = -Infinity;
+  items.forEach((q, i) => {
+    if (i % stride !== 0) return;
+    if (q.cx < D.x || q.cx > D.x + D.w) return;
+    const text = fracText(q.f, M.fracLabels);
+    if (M.fracVertical) {
+      if (M.fracEvery === 0 && q.cx - lastEdge < minGap * 0.9) return;
+      p.text(text, q.cx, base - tl - 2, { size: fz.frac, color, align: 'left', baseline: 'middle', rotate: -90 });
+      lastEdge = q.cx;
+    } else {
+      const w = textWidth(text, fz.frac);
+      if (M.fracEvery === 0 && q.cx - w / 2 < lastEdge + fz.frac * 0.3) return;
+      p.text(text, q.cx, base - tl - 2, { size: fz.frac, color, align: 'center', baseline: 'bottom' });
+      lastEdge = q.cx + w / 2;
+    }
+  });
+}
+/* ---------------------------------------------------------------------
+   Screen + interaction
+   --------------------------------------------------------------------- */
+const $id = (id) => document.getElementById(id);
+const ui = {
+  wrap: $id('figureWrap'), fig: $id('figure'), plot: $id('plot'), over: $id('overlay'),
+  empty: $id('empty'), busy: $id('busy'), readout: $id('readout'), panel: $id('panel'),
+  tabs: $id('tabs'), modeSeg: $id('modeSeg'), runTitle: $id('runTitle'), figSize: $id('figSize'),
+  fileInput: $id('fileInput'), exportDlg: $id('exportDlg'), dropDlg: $id('dropDlg'), toast: $id('toast'),
+  btn: { open: $id('btnOpen'), openEmpty: $id('btnOpenEmpty'), add: $id('btnAdd'), copy: $id('btnCopy'), export: $id('btnExport'), back: $id('btnBack'), reset: $id('btnReset') },
+};
+const UIS = { fracRange: '', exportName: '', logFilter: '', appendNext: false, open: new Set() };
+const disp = { W: 800, H: 500, s: 1, dpr: 1 };
+let geo = null, hover = null, drag = null, spaceDown = false, renderQueued = false;
+
+const HINTS = {
+  zoom: 'Drag across the plot to zoom in. Scroll to zoom at the pointer. Double-click shows the whole run.',
+  pan: 'Drag to move along the run. Scroll to zoom.',
+  measure: 'Drag across a peak to measure its area, maximum and width.',
+};
+
+function layoutCanvas() {
+  const r = ui.wrap.getBoundingClientRect();
+  const availW = Math.max(120, Math.floor(r.width)), availH = Math.max(120, Math.floor(r.height));
+  const fixed = figureSizePx();
+  let W, H, s;
+  if (fixed) { W = fixed.W; H = fixed.H; s = Math.min(availW / W, availH / H, 4); }
+  else { W = availW; H = availH; s = 1; }
+  const cw = Math.max(1, Math.floor(W * s)), ch = Math.max(1, Math.floor(H * s));
+  const dpr = window.devicePixelRatio || 1;
+  Object.assign(disp, { W, H, s, dpr });
+  Object.assign(ui.fig.style, { left: `${Math.floor((availW - cw) / 2)}px`, top: `${Math.floor((availH - ch) / 2)}px`, width: `${cw}px`, height: `${ch}px` });
+  for (const cv of [ui.plot, ui.over]) {
+    cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+    cv.style.width = `${cw}px`; cv.style.height = `${ch}px`;
+  }
+  updateFigSize();
+}
+function requestRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => { renderQueued = false; renderNow(); });
+}
+function renderNow() {
+  const ctx = ui.plot.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, ui.plot.width, ui.plot.height);
+  if (!state.runs.length) { geo = null; drawOverlay(); return; }
+  const k = disp.s * disp.dpr;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  geo = drawFigure(new CanvasPainter(ctx), disp.W, disp.H, k);
+  drawOverlay();
+  updateReadout();
+  syncBinds();
+  updateToolbar();
+}
+
+const inRect = (p, r) => !!r && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+function toLogical(e) { const r = ui.over.getBoundingClientRect(); return { x: (e.clientX - r.left) / disp.s, y: (e.clientY - r.top) / disp.s }; }
+function plotArea() {
+  if (!geo || !geo.frame) return null;
+  const f = geo.frame, s = geo.strip;
+  return { x: f.x, y: s ? s.y : f.y, w: f.w, h: f.h + (s ? s.h : 0) };
+}
+const hitAxis = (pt) => (geo && geo.axes ? geo.axes.find((a) => a.hit && inRect(pt, a.hit)) || null : null);
+function hitAnn(pt) { if (!geo) return null; for (let i = geo.ann.length - 1; i >= 0; i--) if (inRect(pt, geo.ann[i])) return geo.ann[i]; return null; }
+const hitLegend = (pt) => (geo && geo.legend && geo.legend.draggable && inRect(pt, geo.legend) ? geo.legend : null);
+
+function drawOverlay() {
+  const cv = ui.over, ctx = cv.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!geo || !geo.data) return;
+  const k = disp.s * disp.dpr;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  const D = geo.data, X = geo.X;
+  const top = D.y, bot = geo.track ? geo.track.y + geo.track.h : D.y + D.h;
+  const vline = (x, y0, y1) => { ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke(); };
+  ctx.save();
+  ctx.beginPath(); ctx.rect(D.x, top, D.w, bot - top); ctx.clip();
+
+  const mr = state.measureResult;
+  if (state.measure && mr && !mr.error) {
+    const xa = X(mr.a), xb = X(mr.b);
+    ctx.fillStyle = 'rgba(31, 90, 166, 0.07)';
+    ctx.fillRect(xa, top, xb - xa, bot - top);
+    ctx.strokeStyle = 'rgba(30, 37, 45, 0.55)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    vline(xa, top, bot); vline(xb, top, bot);
+    ctx.setLineDash([]);
+    const ax = geo.axes.find((a) => a.curves.includes(mr.curve));
+    if (ax) {
+      ctx.strokeStyle = 'rgba(30, 37, 45, 0.85)'; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      mr.blx.forEach((x, i) => { const px = X(x), py = ax.Y(mr.bly[i]); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+      ctx.stroke();
+      if (isNum(mr.xl) && isNum(mr.xr)) {
+        ctx.strokeStyle = 'rgba(30, 37, 45, 0.6)'; ctx.setLineDash([2, 2]);
+        ctx.beginPath(); ctx.moveTo(X(mr.xl), ax.Y(mr.halfL)); ctx.lineTo(X(mr.xr), ax.Y(mr.halfR)); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.beginPath(); ctx.arc(X(mr.xMax), ax.Y(mr.yMax), 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = '#1e252d'; ctx.stroke();
+    }
+  }
+  if (drag && (drag.type === 'zoom' || drag.type === 'measure')) {
+    const xa = Math.min(drag.x0, drag.x1), xb = Math.max(drag.x0, drag.x1);
+    ctx.fillStyle = drag.type === 'zoom' ? 'rgba(30, 37, 45, 0.10)' : 'rgba(31, 90, 166, 0.13)';
+    ctx.fillRect(xa, top, xb - xa, bot - top);
+    ctx.strokeStyle = 'rgba(30, 37, 45, 0.7)'; ctx.lineWidth = 1; ctx.setLineDash([]);
+    vline(xa, top, bot); vline(xb, top, bot);
+  }
+  if (state.pinned) {
+    const run = runById(state.pinned.runId);
+    if (run) {
+      const px = X(dispVT(run, state.pinned.v, state.pinned.t));
+      ctx.strokeStyle = '#1e252d'; ctx.lineWidth = 1.5; ctx.setLineDash([]);
+      vline(px, top, bot);
+    }
+  }
+  if (hover && !drag && inRect(hover, { x: D.x, y: top, w: D.w, h: bot - top })) {
+    ctx.strokeStyle = 'rgba(30, 37, 45, 0.45)'; ctx.lineWidth = 1; ctx.setLineDash([]);
+    vline(hover.x, top, bot);
+    const Xd = geo.invX(hover.x);
+    for (const a of geo.axes) {
+      for (const c of a.curves) {
+        const v = curveValueAt(c, Xd);
+        if (!isNum(v)) continue;
+        const py = a.Y(v);
+        if (py < D.y - 2 || py > D.y + D.h + 2) continue;
+        ctx.beginPath(); ctx.arc(hover.x, py, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = c.style.color; ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+function fractionAt(run, X) {
+  for (const f of run.fractions) { if (dispVT(run, f.v, f.t) <= X && X < dispVT(run, f.v1, f.t1)) return f; }
+  return null;
+}
+function phaseAt(run, X) {
+  let hit = null;
+  for (const p of run.phases) if (dispVT(run, p.v0, p.t0) <= X && X < dispVT(run, p.v1, p.t1)) hit = p;
+  return hit;
+}
+function updateReadout() {
+  const el = ui.readout;
+  if (!geo || !geo.data || !state.runs.length) { el.replaceChildren(); return; }
+  const xu = xUnit();
+  if (drag && (drag.type === 'zoom' || drag.type === 'measure')) {
+    const a = geo.invX(Math.min(drag.x0, drag.x1)), b = geo.invX(Math.max(drag.x0, drag.x1));
+    el.replaceChildren(h('span', { class: 'x' }, `${fmt(a, 2)} to ${fmt(b, 2)} ${xu}`), h('span', null, `${fmt(b - a, 2)} ${xu} wide`));
+    return;
+  }
+  let X = null, note = null;
+  const D = geo.data;
+  if (hover && inRect(hover, { x: D.x, y: plotArea().y, w: D.w, h: plotArea().h })) X = geo.invX(hover.x);
+  else if (state.pinned) {
+    const run = runById(state.pinned.runId);
+    if (run) { X = dispVT(run, state.pinned.v, state.pinned.t); note = state.pinned.text; }
+  }
+  if (X == null) { el.replaceChildren(h('span', null, HINTS[state.mode])); return; }
+  const items = [h('span', { class: 'x' }, `${fmt(X, 2)} ${xu}`)];
+  const multi = multiRunShown();
+  for (const c of visibleCurves()) {
+    const v = curveValueAt(c, X);
+    items.push(h('span', { class: 'item' }, h('span', { class: 'dot', style: { background: c.style.color } }),
+      legendLabel(c, multi), h('b', null, isNum(v) ? fmt(v, c.precision) : '–'), unitLabel(c.unit)));
+  }
+  const mr = markerRun();
+  if (mr) {
+    const f = fractionAt(mr, X);
+    if (f) items.push(h('span', { class: 'item' }, 'Fraction', h('b', null, f.waste ? 'waste' : f.short)));
+    const ph = phaseAt(mr, X);
+    if (ph) items.push(h('span', { class: 'item' }, 'Phase', h('b', null, ph.name)));
+  }
+  if (note) items.push(h('span', { class: 'item' }, note));
+  el.replaceChildren(...items);
+}
+
+/* view handling */
+function pushHistory() {
+  state.history.push(state.view ? { ...state.view } : null);
+  if (state.history.length > 60) state.history.shift();
+}
+function setView(v, push = true) {
+  const full = fullExtent();
+  let x0 = Math.min(v.x0, v.x1), x1 = Math.max(v.x0, v.x1);
+  if (!isNum(x0) || !isNum(x1)) return;
+  const minSpan = (full.x1 - full.x0) * 2e-5;
+  if (x1 - x0 < minSpan) { const c = (x0 + x1) / 2; x0 = c - minSpan / 2; x1 = c + minSpan / 2; }
+  if (push) pushHistory();
+  state.view = x0 <= full.x0 && x1 >= full.x1 ? null : { x0, x1 };
+  requestRender();
+}
+function panTo(x0, x1) {
+  const full = fullExtent(), span = x1 - x0;
+  const lo = full.x0 - span * 0.25, hi = full.x1 + span * 0.25;
+  if (x0 < lo) { x0 = lo; x1 = lo + span; }
+  if (x1 > hi) { x1 = hi; x0 = hi - span; }
+  state.view = { x0, x1 };
+  requestRender();
+}
+function resetView() { if (state.view) { pushHistory(); state.view = null; requestRender(); } }
+function goBack() { if (!state.history.length) return; state.view = state.history.pop(); requestRender(); }
+function zoomBy(f) { const v = currentView(), c = (v.x0 + v.x1) / 2; setView({ x0: c - (c - v.x0) * f, x1: c + (v.x1 - c) * f }); }
+function panBy(frac) { const v = currentView(), d = (v.x1 - v.x0) * frac; pushHistory(); panTo(v.x0 + d, v.x1 + d); }
+function remapX(fn) {
+  if (state.view) state.view = { x0: fn(state.view.x0), x1: fn(state.view.x1) };
+  if (state.measure) state.measure = { a: fn(state.measure.a), b: fn(state.measure.b) };
+  state.history = state.history.map((v) => v && { x0: fn(v.x0), x1: fn(v.x1) });
+}
+
+function setMode(m) {
+  state.mode = m;
+  for (const b of ui.modeSeg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.mode === m));
+  ui.over.classList.toggle('mode-pan', m === 'pan');
+  updateReadout();
+  if (state.tab === 'analyze') renderPanel();
+}
+
+ui.over.addEventListener('pointerdown', (e) => {
+  if (!geo || !geo.data) return;
+  const pt = toLogical(e);
+  const area = plotArea();
+  if (e.button === 1 || (e.button === 0 && spaceDown)) { if (inRect(pt, area)) startPan(e, pt); return; }
+  if (e.button !== 0) return;
+  const hitA = hitAnn(pt);
+  if (hitA) {
+    const an = state.annotations.find((a) => a.id === hitA.id);
+    if (an) { drag = { type: 'ann', an, start: pt, orig: { ...an } }; capture(e); return; }
+  }
+  const lg = hitLegend(pt);
+  if (lg) { drag = { type: 'legend', dx: pt.x - lg.x, dy: pt.y - lg.y }; capture(e); return; }
+  const ax = hitAxis(pt);
+  if (ax) { drag = { type: 'axis', key: ax.key, y0: pt.y, min0: ax.min, max0: ax.max, h: geo.data.h }; capture(e); return; }
+  if (!inRect(pt, area)) return;
+  if (state.mode === 'pan') { startPan(e, pt); return; }
+  const x = clamp(pt.x, geo.data.x, geo.data.x + geo.data.w);
+  drag = { type: state.mode === 'measure' ? 'measure' : 'zoom', x0: x, x1: x };
+  capture(e);
+});
+function capture(e) {
+  try { ui.over.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+  ui.over.classList.add('dragging');
+  e.preventDefault();
+}
+function startPan(e, pt) { drag = { type: 'pan', x: pt.x, view: { ...currentView() }, pushed: false }; capture(e); }
+
+ui.over.addEventListener('pointermove', (e) => {
+  if (!geo || !geo.data) return;
+  const pt = toLogical(e);
+  hover = pt;
+  const D = geo.data;
+  if (drag) {
+    switch (drag.type) {
+      case 'zoom': case 'measure': drag.x1 = clamp(pt.x, D.x, D.x + D.w); break;
+      case 'pan': {
+        const span = drag.view.x1 - drag.view.x0, dx = (pt.x - drag.x) / D.w * span;
+        if (!drag.pushed && Math.abs(pt.x - drag.x) > 2) { pushHistory(); drag.pushed = true; }
+        if (drag.pushed) panTo(drag.view.x0 - dx, drag.view.x1 - dx);
+        break;
+      }
+      case 'legend':
+        state.fig.legendFx = (pt.x - drag.dx - D.x) / D.w;
+        state.fig.legendFy = (pt.y - drag.dy - D.y) / D.h;
+        requestRender();
+        break;
+      case 'ann': {
+        const an = drag.an, dx = pt.x - drag.start.x, dy = pt.y - drag.start.y;
+        if (an.kind === 'peak') { an.dx = (drag.orig.dx || 0) + dx; an.dy = (drag.orig.dy ?? -5) + dy; }
+        else {
+          const run = runById(an.runId);
+          if (run) { const px0 = geo.X(dispVol(run, drag.orig.v)); an.v = volOfDisp(run, geo.invX(px0 + dx)); an.fy = drag.orig.fy + dy / D.h; }
+        }
+        requestRender();
+        break;
+      }
+      case 'axis': {
+        const a = state.axes[drag.key];
+        const dv = (pt.y - drag.y0) / drag.h * (drag.max0 - drag.min0);
+        a.auto = false; a.min = drag.min0 + dv; a.max = drag.max0 + dv;
+        requestRender();
+        break;
+      }
+      default: break;
+    }
+    drawOverlay(); updateReadout();
+    return;
+  }
+  const overHandle = !!(hitAnn(pt) || hitLegend(pt));
+  ui.over.classList.toggle('over-handle', overHandle);
+  ui.over.classList.toggle('over-axis', !overHandle && !!hitAxis(pt));
+  drawOverlay(); updateReadout();
+});
+function endDrag(e) {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  ui.over.classList.remove('dragging');
+  try { ui.over.releasePointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+  if (d.type === 'zoom' && Math.abs(d.x1 - d.x0) > 4) {
+    setView({ x0: geo.invX(Math.min(d.x0, d.x1)), x1: geo.invX(Math.max(d.x0, d.x1)) });
+  } else if (d.type === 'measure' && Math.abs(d.x1 - d.x0) > 3) {
+    state.measure = { a: geo.invX(Math.min(d.x0, d.x1)), b: geo.invX(Math.max(d.x0, d.x1)) };
+    updateMeasure();
+    if (state.tab !== 'analyze') setTab('analyze');
+  } else if (d.type === 'legend') savePrefs();
+  else if (d.type === 'axis' && state.tab === 'axes') renderPanelSoon();
+  else if (d.type === 'ann' && state.tab === 'markers') renderPanelSoon();
+  drawOverlay(); updateReadout();
+}
+ui.over.addEventListener('pointerup', endDrag);
+ui.over.addEventListener('pointercancel', (e) => { drag = null; ui.over.classList.remove('dragging'); drawOverlay(); });
+ui.over.addEventListener('pointerleave', () => { if (!drag) { hover = null; drawOverlay(); updateReadout(); } });
+ui.over.addEventListener('dblclick', (e) => {
+  if (!geo) return;
+  const pt = toLogical(e);
+  const ax = hitAxis(pt);
+  if (ax) { ax.cfg.auto = true; changed({ panel: state.tab === 'axes', prefs: false }); return; }
+  if (hitAnn(pt) || hitLegend(pt)) return;
+  if (inRect(pt, plotArea())) resetView();
+});
+let lastWheel = 0;
+ui.over.addEventListener('wheel', (e) => {
+  if (!geo || !geo.data) return;
+  const pt = toLogical(e);
+  const ax = hitAxis(pt);
+  const lineScale = e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? 300 : 1;
+  if (ax) {
+    e.preventDefault();
+    const f = Math.exp(clamp(e.deltaY * lineScale, -400, 400) * 0.0015);
+    const D = geo.data, val = ax.min + (D.y + D.h - pt.y) / D.h * (ax.max - ax.min);
+    const cfg = ax.cfg;
+    cfg.auto = false; cfg.min = val - (val - ax.min) * f; cfg.max = val + (ax.max - val) * f;
+    requestRender();
+    if (state.tab === 'axes') renderPanelSoon();
+    return;
+  }
+  if (!inRect(pt, plotArea())) return;
+  e.preventDefault();
+  const now = performance.now(), push = now - lastWheel > 500;
+  lastWheel = now;
+  const v = currentView(), span = v.x1 - v.x0;
+  if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+    const d = (e.shiftKey ? e.deltaY || e.deltaX : e.deltaX) * lineScale / geo.data.w * span;
+    if (push) pushHistory();
+    panTo(v.x0 + d, v.x1 + d);
+    return;
+  }
+  const f = Math.exp(clamp(e.deltaY * lineScale, -400, 400) * 0.0015);
+  const cx = geo.invX(clamp(pt.x, geo.data.x, geo.data.x + geo.data.w));
+  setView({ x0: cx - (cx - v.x0) * f, x1: cx + (v.x1 - cx) * f }, push);
+}, { passive: false });
+
+/* ---------------------------------------------------------------------
+   Measuring
+   --------------------------------------------------------------------- */
+function measureCurve() {
+  const vis = visibleCurves();
+  return vis.find((c) => c.uid === state.measureOpts.curve) || vis.find((c) => c.role === 'uv') || vis[0] || null;
+}
+function baselineOptions(c) {
+  const opts = [['linear', 'Straight line between the ends'], ['zero', 'Zero']];
+  if (c) for (const o of c.run.curves) if (o !== c && o.unit === c.unit) opts.push([`curve:${o.uid}`, `Curve: ${o.name}`]);
+  return opts;
+}
+function computeMeasure() {
+  const m = state.measure;
+  if (!m) return null;
+  const c = measureCurve();
+  if (!c) return { error: 'Switch on a curve to measure it.' };
+  const T = xform(c.run), base = baseOf(c), y = c.y;
+  const A = Math.min(m.a, m.b), B = Math.max(m.a, m.b);
+  const b0 = A / T.k + T.z, b1 = B / T.k + T.z;
+  const xs = [], ys = [];
+  const yA = interpAt(base, y, b0), yB = interpAt(base, y, b1);
+  if (isNum(yA)) { xs.push(A); ys.push(yA); }
+  const mono = monoOf(c);
+  const i0 = mono ? lowerBound(base, b0) : 0, i1 = mono ? upperBound(base, b1) - 1 : c.n - 1;
+  for (let i = i0; i <= i1; i++) {
+    const Xd = (base[i] - T.z) * T.k;
+    if (Xd > A && Xd < B && isNum(y[i])) { xs.push(Xd); ys.push(y[i]); }
+  }
+  if (isNum(yB)) { xs.push(B); ys.push(yB); }
+  const n = xs.length;
+  if (n < 3) return { error: 'This range holds too few data points. Drag across a wider range.' };
+  const mode = state.measureOpts.baseline || 'linear';
+  let blFn = null, blName = '';
+  if (mode === 'zero') { blFn = () => 0; blName = 'Zero'; }
+  else if (mode.startsWith('curve:')) {
+    const bc = curveByUid(mode.slice(6));
+    if (bc && bc.run === c.run) { blFn = (Xd) => curveValueAt(bc, Xd); blName = bc.name; }
+  }
+  if (!blFn) {
+    const xa = xs[0], xb = xs[n - 1], ya = ys[0], yb = ys[n - 1];
+    blFn = (Xd) => ya + (yb - ya) * (Xd - xa) / (xb - xa);
+    blName = 'Straight line';
+  }
+  let blGap = false;
+  const bl = xs.map((x) => { const v = blFn(x); if (!isNum(v)) { blGap = true; return 0; } return v; });
+  const hgt = ys.map((v, i) => v - bl[i]);
+  let iMax = 0, iTop = 0, area = 0, mom = 0, raw = 0;
+  for (let i = 0; i < n; i++) { if (hgt[i] > hgt[iMax]) iMax = i; if (ys[i] > ys[iTop]) iTop = i; }
+  for (let i = 1; i < n; i++) {
+    const dx = xs[i] - xs[i - 1];
+    area += (hgt[i - 1] + hgt[i]) / 2 * dx;
+    mom += (xs[i - 1] * hgt[i - 1] + xs[i] * hgt[i]) / 2 * dx;
+    raw += (ys[i - 1] + ys[i]) / 2 * dx;
+  }
+  const hm = hgt[iMax], half = hm / 2;
+  let xl = NaN, xr = NaN;
+  for (let i = iMax; i > 0; i--) if (hgt[i - 1] <= half) { xl = xs[i - 1] + (half - hgt[i - 1]) / ((hgt[i] - hgt[i - 1]) || 1) * (xs[i] - xs[i - 1]); break; }
+  for (let i = iMax; i < n - 1; i++) if (hgt[i + 1] <= half) { xr = xs[i] + (hgt[i] - half) / ((hgt[i] - hgt[i + 1]) || 1) * (xs[i + 1] - xs[i]); break; }
+  const run = c.run;
+  const fractions = run.fractions.filter((f) => !f.waste && dispVT(run, f.v1, f.t1) > A && dispVT(run, f.v, f.t) < B);
+  const xPeak = xs[iMax];
+  const others = visibleCurves().filter((o) => o !== c).map((o) => ({ c: o, v: curveValueAt(o, xPeak) })).filter((o) => isNum(o.v));
+  const step = Math.max(1, Math.floor(n / 600));
+  const blx = [], bly = [];
+  for (let i = 0; i < n; i += step) { blx.push(xs[i]); bly.push(bl[i]); }
+  blx.push(xs[n - 1]); bly.push(bl[n - 1]);
+  const vMax = volOfDisp(run, xPeak);
+  return {
+    curve: c, a: A, b: B, area, centroid: area ? mom / area : NaN, mean: raw / (B - A),
+    xMax: xPeak, yMax: ys[iMax], hMax: hm, xTop: xs[iTop], yTop: ys[iTop], vMax,
+    fwhm: isNum(xl) && isNum(xr) ? xr - xl : NaN, xl, xr,
+    halfL: isNum(xl) ? blFn(xl) + half : NaN, halfR: isNum(xr) ? blFn(xr) + half : NaN,
+    blx, bly, baseline: blName, blGap, fractions, others,
+  };
+}
+function updateMeasure(panel = true) {
+  state.measureResult = state.measure ? computeMeasure() : null;
+  drawOverlay();
+  if (panel && state.tab === 'analyze') renderPanel();
+}
+function clearMeasure() { state.measure = null; state.measureResult = null; drawOverlay(); if (state.tab === 'analyze') renderPanel(); }
+function measureRows(r) {
+  const xu = xUnit(), yu = unitLabel(r.curve.unit);
+  const rows = [
+    ['Range', `${fmt(r.a, 2)} to ${fmt(r.b, 2)} ${xu}`],
+    ['Maximum', `${fmtAuto(r.yTop)} ${yu} at ${fmt(r.xTop, 2)} ${xu}`],
+    ['Height above baseline', `${fmtAuto(r.hMax)} ${yu}`],
+    ['Area', `${fmtAuto(r.area)} ${yu}·${xu}`],
+    ['Width at half height', isNum(r.fwhm) ? `${fmt(r.fwhm, 2)} ${xu}` : 'not within range'],
+    ['Centroid', `${fmt(r.centroid, 2)} ${xu}`],
+    ['Baseline', r.baseline + (r.blGap ? ' (partly missing, treated as 0)' : '')],
+  ];
+  if (r.fractions.length) {
+    const f0 = r.fractions[0], f1 = r.fractions[r.fractions.length - 1];
+    rows.push(['Fractions', f0 === f1 ? f0.short : `${f0.short} to ${f1.short} (${r.fractions.length})`]);
+  }
+  for (const o of r.others) rows.push([`${legendLabel(o.c)} at maximum`, `${fmt(o.v, o.c.precision)} ${unitLabel(o.c.unit)}`]);
+  return rows;
+}
+
+/* ---------------------------------------------------------------------
+   Inspector panels
+   --------------------------------------------------------------------- */
+let binds = [];
+const keyId = (key) => `k_${String(key).replace(/[^\w-]/g, '_')}`;
+function field(label, ...ctrls) {
+  const first = ctrls.flat().find((c) => c instanceof Element && (c.matches('input,select') || c.querySelector('input,select')));
+  const target = first && (first.matches('input,select') ? first : first.querySelector('input,select'));
+  return h('div', { class: 'row' }, h('label', { class: 'lab', for: label && target && target.id ? target.id : null }, label), h('div', { class: 'inline' }, ...ctrls));
+}
+function section(title, aside, ...content) {
+  return h('section', { class: 'sec' }, h('div', { class: 'sec-head' }, h('h3', null, title), aside || null), ...content);
+}
+function cCheck(key, label, value, on) {
+  return h('label', { class: 'check' }, h('input', { type: 'checkbox', id: keyId(key), checked: !!value, dataset: { key }, onchange: (e) => on(e.target.checked) }), h('span', null, label));
+}
+function cSelect(key, opts, value, on, attrs = {}) {
+  return h('select', { id: keyId(key), dataset: { key }, ...attrs, onchange: (e) => on(e.target.value) },
+    opts.map(([v, l, dis]) => h('option', { value: String(v), selected: String(v) === String(value), disabled: !!dis }, l)));
+}
+function parseNum(s) { const v = parseFloat(String(s).replace(',', '.')); return isNum(v) ? v : null; }
+function cNum(key, value, on, o = {}) {
+  const el = h('input', {
+    type: 'number', id: keyId(key), dataset: { key }, value: value ?? '', step: o.step ?? 'any', min: o.min, max: o.max,
+    placeholder: o.placeholder || null, class: o.wide ? 'wide' : null, 'aria-label': o.label || null,
+    oninput: (e) => on(parseNum(e.target.value), false), onchange: (e) => on(parseNum(e.target.value), true),
+  });
+  if (o.bind) binds.push({ el, get: o.bind });
+  return el;
+}
+function cText(key, value, on, o = {}) {
+  const el = h('input', { type: 'text', id: keyId(key), dataset: { key }, value: value || '', placeholder: o.placeholder || null, spellcheck: 'false', 'aria-label': o.label || null, oninput: (e) => on(e.target.value) });
+  if (o.bind) binds.push({ el, get: o.bind });
+  return el;
+}
+function cColor(key, value, on, label) {
+  return h('input', { type: 'color', class: 'swatch', id: keyId(key), dataset: { key }, value, 'aria-label': label || 'Color', oninput: (e) => on(e.target.value, false), onchange: (e) => on(e.target.value, true) });
+}
+function cSeg(key, opts, value, on) {
+  return h('div', { class: 'segs', role: 'radiogroup' }, opts.map(([v, l]) => h('label', null,
+    h('input', { type: 'radio', name: keyId(key), value: String(v), checked: String(v) === String(value), dataset: { key: `${key}-${v}` }, onchange: () => on(v) }),
+    h('span', null, l))));
+}
+const unitSpan = (t) => h('span', { class: 'unit-suffix' }, t);
+function syncBinds() {
+  for (const b of binds) {
+    if (b.el === document.activeElement || !b.el.isConnected) continue;
+    const v = b.get();
+    b.el.value = v == null ? '' : String(v);
+  }
+}
+function changed({ panel = false, prefs = true } = {}) {
+  if (prefs) savePrefs();
+  requestRender();
+  if (panel) renderPanel();
+}
+let panelTimer = 0;
+function renderPanelSoon() { clearTimeout(panelTimer); panelTimer = setTimeout(renderPanel, 160); }
+function renderPanel() {
+  clearTimeout(panelTimer);
+  const ae = document.activeElement;
+  const key = ae && ui.panel.contains(ae) ? ae.dataset.key : null;
+  let sel = null;
+  if (key && ae.type === 'text') { try { sel = [ae.selectionStart, ae.selectionEnd]; } catch (_) { /* ignore */ } }
+  const scroll = ui.panel.scrollTop;
+  binds = [];
+  const build = { curves: panelCurves, axes: panelAxes, markers: panelMarkers, style: panelStyle, analyze: panelAnalyze }[state.tab];
+  ui.panel.replaceChildren(...[build()].flat(Infinity).filter(Boolean));
+  ui.panel.scrollTop = scroll;
+  if (key) {
+    const t = ui.panel.querySelector(`[data-key="${CSS.escape(key)}"]`);
+    if (t) { t.focus({ preventScroll: true }); if (sel && t.setSelectionRange) { try { t.setSelectionRange(sel[0], sel[1]); } catch (_) { /* ignore */ } } }
+  }
+  syncBinds();
+}
+function setTab(t) {
+  state.tab = t;
+  for (const b of ui.tabs.querySelectorAll('[role="tab"]')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
+  ui.panel.scrollTop = 0;
+  renderPanel();
+}
+const notLoaded = () => h('p', { class: 'panel-note' }, 'Open a result to see its settings here.');
+function fmtDate(s) {
+  const m = /(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(s || '');
+  if (!m) return s || '';
+  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1];
+  return `${+m[3]} ${mon} ${m[1]}, ${m[4]}:${m[5]}`;
+}
+
+/* Curves tab */
+function panelCurves() {
+  if (!state.runs.length) return h('p', { class: 'panel-note' }, 'Open a result to list its curves here. Each curve can be switched on or off and given its own color, line and legend text.');
+  const out = [];
+  const multi = state.runs.length > 1;
+  for (const run of state.runs) {
+    const sameFile = state.runs.filter((r) => r.fileName === run.fileName).length > 1;
+    const facts = [
+      ['Method', run.method], ['System', run.system],
+      ['Column', [run.column, isNum(run.cv) ? `CV ${fmt(run.cv, 3)} ${unitLabel('ml')}` : ''].filter(Boolean).join(', ')],
+      ['Started', fmtDate(run.created)], ['Chromatogram', sameFile ? run.chromName : ''],
+    ].filter((f) => f[1]);
+    out.push(h('div', { class: 'run-card' },
+      h('div', { class: 'run-line' },
+        multi ? h('input', { type: 'checkbox', checked: run.visible, 'aria-label': `Show run ${run.label}`, dataset: { key: `runvis-${run.id}` }, onchange: (e) => { run.visible = e.target.checked; state.view = null; changed({ panel: true, prefs: false }); } }) : null,
+        h('span', { class: 'run-label', title: run.fileName }, run.label),
+        h('button', { type: 'button', class: 'icon-btn', title: 'Close this run', 'aria-label': `Close run ${run.label}`, onclick: () => removeRun(run) }, svgIcon(ICON.close))),
+      multi ? field('Name', cText(`runlabel-${run.id}`, run.label, (v) => { run.label = v || run.fileName; requestRender(); updateChrome(); })) : null,
+      h('dl', { class: 'run-facts' }, facts.map(([k, v]) => [h('dt', null, k), h('dd', { title: v }, v)]))));
+    let group = null;
+    for (const c of run.curves) {
+      const g = GROUP_NAMES[c.role] || 'Other';
+      if (g !== group) { out.push(h('div', { class: 'curve-group' }, g)); group = g; }
+      out.push(curveRow(c));
+    }
+    out.push(h('div', { class: 'quick' },
+      h('button', { type: 'button', class: 'btn btn-small', onclick: () => { for (const c of run.curves) { c.style.visible = defaultStyle(c, run.index, c.roleIndex, false).visible; persistCurve(c); } changed({ panel: true }); } }, 'Standard selection'),
+      h('button', { type: 'button', class: 'btn btn-small', onclick: () => { for (const c of run.curves) { c.style.visible = false; persistCurve(c); } changed({ panel: true }); } }, 'Hide all')));
+    if (run.warnings.length) out.push(h('p', { class: 'hint' }, `${run.warnings.join('. ')}.`));
+  }
+  out.push(h('p', { class: 'hint', style: { marginTop: '14px' } }, 'Colors, lines and the curve selection are remembered in this browser and applied to the next result you open.'));
+  return out;
+}
+function curveRow(c) {
+  const open = UIS.open.has(c.uid);
+  const row = h('div', { class: `curve${c.style.visible ? '' : ' off'}` },
+    h('input', { type: 'checkbox', checked: c.style.visible, 'aria-label': `Show ${c.name}`, dataset: { key: `vis-${c.uid}` }, onchange: (e) => { c.style.visible = e.target.checked; persistCurve(c); changed({ panel: true, prefs: false }); if (state.measure) updateMeasure(false); } }),
+    cColor(`col-${c.uid}`, c.style.color, (v, done) => { c.style.color = v; persistCurve(c); requestRender(); if (done && state.tab === 'axes') renderPanel(); }, `Color of ${c.name}`),
+    h('span', { class: 'name', title: c.derivedOp ? `${c.name} (created in the UNICORN evaluation: ${c.derivedOp})` : c.name }, curveLabel(c), c.original ? null : h('span', { class: 'tag' }, 'evaluation')),
+    h('span', { class: 'unit' }, unitLabel(c.unit)),
+    h('button', { type: 'button', class: 'icon-btn', 'aria-expanded': String(open), 'aria-label': `Line settings for ${c.name}`, dataset: { key: `more-${c.uid}` }, onclick: () => { if (open) UIS.open.delete(c.uid); else UIS.open.add(c.uid); renderPanel(); } }, svgIcon(ICON.chevron)));
+  if (!open) return row;
+  return [row, h('div', { class: 'curve-more' },
+    field('Legend text', cText(`lab-${c.uid}`, c.style.label, (v) => { c.style.label = v; persistCurve(c); requestRender(); }, { placeholder: c.name })),
+    field('Line', cNum(`w-${c.uid}`, c.style.width, (v) => { if (isNum(v) && v > 0) { c.style.width = clamp(v, 0.1, 12); persistCurve(c); requestRender(); } }, { step: 0.25, min: 0.25, max: 12, label: 'Line width in points' }), unitSpan('pt'),
+      cSelect(`dash-${c.uid}`, DASH_OPTS, c.style.dash, (v) => { c.style.dash = v; persistCurve(c); requestRender(); }, { 'aria-label': 'Line style' })),
+    field('Y-axis', cCheck(`own-${c.uid}`, 'Own axis instead of sharing by unit', c.style.ownAxis, (v) => { c.style.ownAxis = v; changed({ prefs: false }); })),
+    h('p', { class: 'hint' }, `${c.n.toLocaleString('en-US')} points, values ${fmt(c.yMin, c.precision)} to ${fmt(c.yMax, c.precision)} ${unitLabel(c.unit)}`))];
+}
+function removeRun(run) {
+  state.runs = state.runs.filter((r) => r !== run);
+  state.regions = state.regions.filter((r) => r.runId !== run.id);
+  state.annotations = state.annotations.filter((a) => a.runId !== run.id);
+  if (state.pinned && state.pinned.runId === run.id) state.pinned = null;
+  if (state.measureResult && state.measureResult.curve && state.measureResult.curve.run === run) { state.measure = null; state.measureResult = null; }
+  state.view = null; state.history = [];
+  updateChrome();
+  changed({ panel: true, prefs: false });
+}
+
+/* Axes tab */
+function panelAxes() {
+  if (!state.runs.length) return notLoaded();
+  const X = state.x, mr = markerRun();
+  const hasTime = state.runs.some((r) => r.hasTime);
+  const inj = mr && mr.injections[0];
+  const injText = inj ? `${fmt(inj.v, 2)} ${unitLabel('ml')}` : '';
+  const cvVal = isNum(X.cv) && X.cv > 0 ? X.cv : mr && isNum(mr.cv) ? mr.cv : null;
+  const xSec = section('X-axis', null,
+    field('Show as', cSeg('xmode', [['volume', 'Volume'], ['time', 'Time'], ['cv', 'CV']].filter((o) => o[0] !== 'time' || hasTime), X.mode, setXMode)),
+    X.mode === 'cv' ? field('Column volume', cNum('cv', cvVal, (v, done) => { if (done && isNum(v) && v > 0) setCV(v); }, { step: 0.001, min: 0.001, wide: true, label: 'Column volume' }), unitSpan(unitLabel('ml'))) : null,
+    inj ? field('Zero point', cCheck('xzero', `At the injection (${injText})`, X.zero, setXZero)) : null,
+    field('Range', cNum('x0', null, (v, done) => { if (done && isNum(v)) setView({ x0: v, x1: currentView().x1 }); }, { wide: true, bind: () => roundInput(currentView().x0), label: 'X-axis from' }), unitSpan('to'),
+      cNum('x1', null, (v, done) => { if (done && isNum(v)) setView({ x0: currentView().x0, x1: v }); }, { wide: true, bind: () => roundInput(currentView().x1), label: 'X-axis to' })),
+    field('', h('button', { type: 'button', class: 'btn btn-small', onclick: resetView }, 'Whole run')),
+    field('Title', cText('xlabel', X.label, (v) => { X.label = v; requestRender(); }, { placeholder: defaultXLabel() })));
+  const axes = activeAxes();
+  const ySec = section('Y-axes', null,
+    axes.length ? null : h('p', { class: 'hint' }, 'No curves are switched on.'),
+    axes.map(axisCard),
+    h('div', { class: 'axis-card' }, field('Auto range', cCheck('fity', 'Fit to the visible part of the run', state.fig.fitY !== false, (v) => { state.fig.fitY = v; changed({}); }))),
+    h('p', { class: 'hint' }, 'Tip: scroll or drag on an axis in the figure to rescale it. Double-click the axis to return to auto.'));
+  return [xSec, ySec];
+}
+function axisCard(a) {
+  const cfg = a.cfg;
+  const geoAxis = () => (geo && geo.axes ? geo.axes.find((g) => g.key === a.key) : null);
+  return h('div', { class: 'axis-card' },
+    h('div', { class: 'axis-title' }, h('span', { class: 'bar', style: { background: a.curves[0].style.color } }), h('span', null, a.curves.map((c) => legendLabel(c)).join(', ')), unitSpan(unitLabel(a.unit))),
+    field('Side', cSeg(`side-${a.key}`, [['left', 'Left'], ['right', 'Right']], a.side, (v) => { cfg.userSide = v; persistAxis(a.key); changed({ panel: true, prefs: false }); }),
+      cCheck(`show-${a.key}`, 'Show', cfg.show !== false, (v) => { cfg.show = v; changed({ prefs: false }); })),
+    field('Title', cText(`alab-${a.key}`, cfg.label, (v) => { cfg.label = v; persistAxis(a.key); requestRender(); }, { placeholder: axisDefaultLabel(a) })),
+    field('Range', cNum(`ymin-${a.key}`, null, (v, done) => { if (done && isNum(v)) { const g = geoAxis(); cfg.min = v; if (!isNum(cfg.max) || cfg.auto) cfg.max = g ? g.max : v + 1; cfg.auto = false; changed({ panel: true, prefs: false }); } }, { wide: true, bind: () => { const g = geoAxis(); return g ? roundInput(g.min) : ''; }, label: 'Minimum' }),
+      unitSpan('to'),
+      cNum(`ymax-${a.key}`, null, (v, done) => { if (done && isNum(v)) { const g = geoAxis(); cfg.max = v; if (!isNum(cfg.min) || cfg.auto) cfg.min = g ? g.min : v - 1; cfg.auto = false; changed({ panel: true, prefs: false }); } }, { wide: true, bind: () => { const g = geoAxis(); return g ? roundInput(g.max) : ''; }, label: 'Maximum' })),
+    field('', cCheck(`auto-${a.key}`, 'Auto', cfg.auto, (v) => { cfg.auto = v; if (!v) { const g = geoAxis(); if (g) { cfg.min = g.min; cfg.max = g.max; } } changed({ panel: true, prefs: false }); }),
+      cfg.auto ? cCheck(`zero-${a.key}`, 'Start at zero', cfg.zero, (v) => { cfg.zero = v; changed({ prefs: false }); }) : null));
+}
+function setXMode(m) {
+  if (m === state.x.mode) return;
+  state.x.mode = m; state.x.userSet = true;
+  state.view = null; state.history = [];
+  state.measure = null; state.measureResult = null;
+  changed({ panel: true });
+}
+function setXZero(on) {
+  const mr = markerRun();
+  const before = mr ? xform(mr) : null;
+  state.x.zero = on; state.x.userSet = true;
+  if (mr) { const after = xform(mr), d = (before.z - after.z) * after.k; remapX((x) => x + d); }
+  updateMeasure(false);
+  changed({ panel: true });
+}
+function setCV(v) {
+  const mr = markerRun();
+  const before = mr ? xform(mr) : null;
+  state.x.cv = v;
+  if (mr) { const after = xform(mr), f = after.k / before.k; remapX((x) => x * f); }
+  updateMeasure(false);
+  changed({ panel: true, prefs: false });
+}
+
+/* Markers tab */
+function panelMarkers() {
+  if (!state.runs.length) return notLoaded();
+  const M = state.markers, mr = markerRun();
+  const out = [];
+  if (state.runs.length > 1) {
+    out.push(section('Markers come from', null, field('Run', cSelect('mrun', state.runs.filter((r) => r.visible).map((r) => [r.id, r.label]), mr && mr.id, (v) => { state.markerRunId = v; changed({ panel: true, prefs: false }); }))));
+  }
+  const nFrac = mr ? mr.fractions.filter((f) => !f.waste).length : 0;
+  out.push(section('Fractions', nFrac ? cCheck('fr-on', 'Show', M.fractions, (v) => { M.fractions = v; changed({ panel: true }); }) : null,
+    nFrac ? [
+      h('p', { class: 'hint' }, `${nFrac} fractions in this run.`),
+      field('Position', cSelect('fr-disp', [['track', 'Strip under the curves'], ['inside', 'Inside the plot']], M.fracDisplay, (v) => { M.fracDisplay = v; changed({}); })),
+      field('Labels', cSelect('fr-lab', [['short', 'Short (A1)'], ['full', 'As in UNICORN (1.A.1)'], ['number', 'Numbered (1, 2, 3)'], ['none', 'No labels']], M.fracLabels, (v) => { M.fracLabels = v; changed({}); })),
+      field('Label every', cSelect('fr-every', [[0, 'Automatic'], [1, 'Fraction'], [2, '2nd fraction'], [3, '3rd fraction'], [4, '4th fraction'], [5, '5th fraction'], [10, '10th fraction']], M.fracEvery, (v) => { M.fracEvery = +v; changed({}); })),
+      field('Text', cNum('fr-pt', M.fracPt, (v) => { if (isNum(v) && v >= 3) { M.fracPt = v; changed({}); } }, { step: 0.5, min: 3, label: 'Fraction label size' }), unitSpan('pt'),
+        cColor('fr-col', M.fracColor, (v) => { M.fracColor = v; changed({}); }, 'Fraction mark color'),
+        cCheck('fr-vert', 'Vertical', M.fracVertical, (v) => { M.fracVertical = v; changed({}); })),
+      field('', cCheck('fr-waste', 'Label waste segments', M.fracWaste, (v) => { M.fracWaste = v; changed({}); })),
+    ] : h('p', { class: 'hint' }, 'This run has no fraction marks.')));
+  out.push(section('Method phases', null,
+    mr && mr.phases.length ? [
+      field('Show', cSelect('ph', [['strip', 'Strip above the plot'], ['lines', 'Lines with labels'], ['off', 'Off']], M.phases, (v) => { M.phases = v; changed({ panel: true }); })),
+      M.phases === 'strip' ? field('', cCheck('ph-lines', 'Dotted lines at phase changes', M.phaseLines, (v) => { M.phaseLines = v; changed({}); })) : null,
+      M.phases !== 'off' ? field('Text', cNum('ph-pt', M.phasePt, (v) => { if (isNum(v) && v >= 3) { M.phasePt = v; changed({}); } }, { step: 0.5, min: 3, label: 'Phase label size' }), unitSpan('pt')) : null,
+    ] : h('p', { class: 'hint' }, 'No method phases were found in the run log.')));
+  if (mr && mr.injections.length) {
+    out.push(section('Injection', cCheck('inj-on', 'Show', M.injection, (v) => { M.injection = v; changed({}); }),
+      field('Label', cText('inj-lab', M.injLabel, (v) => { M.injLabel = v; savePrefs(); requestRender(); }, { placeholder: 'No label' }))));
+  }
+  if (mr && mr.marks.length) {
+    out.push(section('Marks', cCheck('mk-on', 'Show', M.marks, (v) => { M.marks = v; changed({}); }), h('p', { class: 'hint' }, `${mr.marks.length === 1 ? 'One mark was' : `${mr.marks.length} marks were`} set during the run.`)));
+  }
+  out.push(section('Shaded regions', null,
+    h('p', { class: 'hint' }, 'Shade pooled fractions, or measure a peak in Analyze and shade exactly that range.'),
+    nFrac ? field('Fractions', cText('rg-fr', UIS.fracRange, (v) => { UIS.fracRange = v; }, { placeholder: `e.g. ${exampleRange(mr)}`, label: 'Fraction range' }), h('button', { type: 'button', class: 'btn btn-small', onclick: addRegionFromFractions }, 'Shade')) : null,
+    state.regions.map(regionRow)));
+  out.push(section('Labels', h('button', { type: 'button', class: 'btn btn-small', onclick: addTextLabel }, 'Add text'),
+    state.annotations.length ? h('p', { class: 'hint' }, 'Drag labels in the figure to move them.') : h('p', { class: 'hint' }, 'Add free text, or label peaks from the Analyze tab.'),
+    state.annotations.map(annRow)));
+  return out;
+}
+function exampleRange(run) {
+  const fr = run ? run.fractions.filter((f) => !f.waste) : [];
+  if (fr.length < 4) return 'A5-B3';
+  return `${fr[Math.floor(fr.length / 3)].short}-${fr[Math.floor(fr.length / 3) + 3].short}`;
+}
+function regionRow(rg) {
+  const run = runById(rg.runId);
+  const rangeText = run ? `${fmt(dispVol(run, rg.v0), 1)} to ${fmt(dispVol(run, rg.v1), 1)} ${xUnit()}` : '';
+  return h('div', { class: 'list-item' },
+    cColor(`rgc-${rg.id}`, rg.color, (v) => { rg.color = v; requestRender(); }, 'Region color'),
+    cText(`rgl-${rg.id}`, rg.label, (v) => { rg.label = v; requestRender(); }, { placeholder: `Label for ${rangeText}`, label: 'Region label' }),
+    cSelect(`rgo-${rg.id}`, [[0.1, '10 %'], [0.15, '15 %'], [0.2, '20 %'], [0.25, '25 %'], [0.35, '35 %'], [0.5, '50 %']], rg.opacity, (v) => { rg.opacity = +v; requestRender(); }, { 'aria-label': 'Opacity' }),
+    h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Remove shaded region', onclick: () => { state.regions = state.regions.filter((r) => r !== rg); changed({ panel: true, prefs: false }); } }, svgIcon(ICON.close)));
+}
+function annRow(an) {
+  return h('div', { class: 'list-item text-item' },
+    cText(`ant-${an.id}`, an.auto ? '' : an.text, (v) => { an.text = v; an.auto = an.kind === 'peak' && !v; requestRender(); }, { placeholder: an.kind === 'peak' ? 'Peak position (automatic)' : 'Text', label: 'Label text' }),
+    cNum(`ans-${an.id}`, an.size, (v) => { if (isNum(v) && v >= 3) { an.size = v; requestRender(); } }, { step: 0.5, min: 3, label: 'Size in points' }),
+    cColor(`anc-${an.id}`, an.color || state.fig.ink, (v) => { an.color = v; requestRender(); }, 'Label color'),
+    h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Remove label', onclick: () => { state.annotations = state.annotations.filter((a) => a !== an); changed({ panel: true, prefs: false }); } }, svgIcon(ICON.close)));
+}
+function findFraction(run, token) {
+  const t = String(token || '').trim().toLowerCase();
+  if (!t) return null;
+  return run.fractions.find((f) => !f.waste && (f.label.toLowerCase() === t || f.short.toLowerCase() === t || String(f.seq) === t)) || null;
+}
+function addRegionFromFractions() {
+  const mr = markerRun();
+  if (!mr) return;
+  const parts = UIS.fracRange.split(/\s*(?:–|—|-|\bto\b)\s*/i).filter(Boolean);
+  const a = findFraction(mr, parts[0]), b = findFraction(mr, parts[1] || parts[0]);
+  if (!a || !b) { toast(`Fraction “${!a ? parts[0] || '' : parts[1]}” is not in this run. Use labels like ${exampleRange(mr)}.`, true); return; }
+  const [f0, f1] = a.v <= b.v ? [a, b] : [b, a];
+  state.regions.push({ id: newId('rg'), runId: mr.id, v0: f0.v, v1: f1.v1, color: '#8ea2b8', opacity: 0.25, label: '' });
+  UIS.fracRange = '';
+  changed({ panel: true, prefs: false });
+}
+function addTextLabel() {
+  const mr = markerRun();
+  if (!mr) return;
+  const v = currentView();
+  const an = { id: newId('an'), kind: 'text', runId: mr.id, v: volOfDisp(mr, v.x0 + (v.x1 - v.x0) * 0.05), fy: 0.08, text: 'Label', size: state.fig.labelPt, color: null };
+  state.annotations.push(an);
+  changed({ panel: true, prefs: false });
+  requestAnimationFrame(() => { const el = ui.panel.querySelector(`[data-key="ant-${an.id}"]`); if (el) { el.focus(); el.select(); } });
+}
+function addPeakLabel(c, v, text) {
+  state.annotations.push({ id: newId('an'), kind: 'peak', runId: c.run.id, curveUid: c.uid, v, auto: !text, text: text || '', size: state.fig.legendPt, color: null, dx: 0, dy: -5 });
+}
+function addUnicornPeakLabels(run) {
+  const t = run.peakTables[0];
+  const dc = run.curves.find((c) => c.number === t.dataCurve);
+  if (!dc) return;
+  if (!dc.style.visible) { dc.style.visible = true; persistCurve(dc); }
+  state.annotations = state.annotations.filter((a) => a.source !== `unicorn:${run.id}`);
+  for (const pk of t.peaks) {
+    if (!isNum(pk.vMax)) continue;
+    addPeakLabel(dc, pk.vMax);
+    state.annotations[state.annotations.length - 1].source = `unicorn:${run.id}`;
+  }
+  changed({ panel: true, prefs: false });
+  toast(`${t.peaks.length} peak labels added. Drag them to fine-tune their position.`);
+}
+
+/* Style tab */
+const SIZE_PRESETS = [
+  { label: 'Single column', w: 8.5, h: 6.5 }, { label: 'Double column', w: 17.5, h: 9 },
+  { label: 'Slide 16:9', w: 24, h: 13.5 }, { label: 'Square', w: 10, h: 10 },
+];
+const PALETTES = {
+  okabe: ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#56B4E9', '#000000'],
+  gray: ['#000000', '#4d4d4d', '#7a7a7a', '#a3a3a3'],
+};
+const FONT_CANDIDATES = ['Arial', 'Helvetica', 'Helvetica Neue', 'Calibri', 'Segoe UI', 'Bahnschrift', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Gill Sans', 'Avenir Next', 'Roboto', 'Open Sans', 'Source Sans Pro', 'Lato', 'Liberation Sans', 'DejaVu Sans', 'Times New Roman', 'Georgia', 'Cambria', 'Palatino Linotype', 'Garamond', 'Courier New', 'Consolas'];
+let fontList = null;
+function availableFonts() {
+  if (fontList) return fontList;
+  const c = document.createElement('canvas').getContext('2d');
+  const s = 'mmmmmmmmmmlli1WQ@#';
+  const base = {};
+  for (const b of ['monospace', 'serif', 'sans-serif']) { c.font = `72px ${b}`; base[b] = c.measureText(s).width; }
+  fontList = FONT_CANDIDATES.filter((f) => ['monospace', 'serif', 'sans-serif'].some((b) => { c.font = `72px "${f}", ${b}`; return c.measureText(s).width !== base[b]; }));
+  for (const must of ['Arial', state.fig.font]) if (must && !fontList.includes(must)) fontList.unshift(must);
+  return fontList;
+}
+function applyPalette(kind) {
+  if (kind === 'classic') {
+    for (const r of state.runs) for (const c of r.curves) { const d = defaultStyle(c, r.index, c.roleIndex, false); c.style.color = d.color; c.style.dash = d.dash; persistCurve(c); }
+  } else {
+    const pal = PALETTES[kind];
+    visibleCurves().forEach((c, i) => {
+      c.style.color = pal[i % pal.length];
+      if (kind === 'gray') c.style.dash = ['solid', 'dash', 'dot', 'dashdot', 'longdash'][i % 5];
+      persistCurve(c);
+    });
+  }
+  changed({ panel: true });
+}
+function sizeUnitFactor(u) { return u === 'cm' ? 96 / 2.54 : u === 'in' ? 96 : 1; }
+function panelStyle() {
+  const F = state.fig;
+  const ptField = (label, key, prop) => field(label, cNum(key, F[prop], (v) => { if (isNum(v) && v >= 3 && v <= 72) { F[prop] = v; changed({}); } }, { step: 0.5, min: 3, max: 72, label }), unitSpan('pt'));
+  const fixed = F.sizeMode === 'fixed';
+  return [
+    section('Title', cCheck('t-on', 'Show', F.titleOn, (v) => { F.titleOn = v; changed({}); }),
+      field('Text', cText('t-text', F.title, (v) => { F.title = v; requestRender(); }, { placeholder: defaultTitle() || 'Figure title' }))),
+    section('Figure size', null,
+      field('Size', cSeg('sz', [['fit', 'Fit window'], ['fixed', 'Fixed']], F.sizeMode, (v) => { F.sizeMode = v; layoutCanvas(); changed({ panel: true }); })),
+      fixed ? field('Width, height', cNum('sz-w', F.width, (v, done) => { if (isNum(v) && v > 0) { F.width = v; layoutCanvas(); changed({}); } }, { step: F.sizeUnit === 'px' ? 10 : 0.5, min: 1, label: 'Width' }),
+        unitSpan('×'), cNum('sz-h', F.height, (v) => { if (isNum(v) && v > 0) { F.height = v; layoutCanvas(); changed({}); } }, { step: F.sizeUnit === 'px' ? 10 : 0.5, min: 1, label: 'Height' }),
+        cSelect('sz-u', [['cm', 'cm'], ['in', 'in'], ['px', 'px']], F.sizeUnit, (u) => {
+          const f = sizeUnitFactor(F.sizeUnit) / sizeUnitFactor(u);
+          const r = u === 'px' ? 0 : 2;
+          F.width = Number((F.width * f).toFixed(r)); F.height = Number((F.height * f).toFixed(r)); F.sizeUnit = u;
+          layoutCanvas(); changed({ panel: true });
+        }, { 'aria-label': 'Unit' })) : null,
+      h('div', { class: 'quick' }, SIZE_PRESETS.map((p) => h('button', { type: 'button', class: 'btn btn-small', title: `${p.w} × ${p.h} cm`, onclick: () => { Object.assign(F, { sizeMode: 'fixed', width: p.w, height: p.h, sizeUnit: 'cm' }); layoutCanvas(); changed({ panel: true }); } }, p.label))),
+      h('p', { class: 'hint' }, fixed ? 'Fixed size keeps text sizes true to print: 9 pt in the figure is 9 pt on paper.' : 'The figure fills the window. Use a fixed size when the figure goes into a paper, thesis or poster.')),
+    section('Text', null,
+      field('Font', cSelect('font', availableFonts().map((f) => [f, f]), F.font, (v) => { F.font = v; measureFont = ''; changed({}); })),
+      ptField('Tick labels', 'pt-tick', 'tickPt'), ptField('Axis titles', 'pt-label', 'labelPt'),
+      ptField('Title', 'pt-title', 'titlePt'), ptField('Legend', 'pt-leg', 'legendPt'),
+      field('Numbers', cSelect('dec', [['.', 'Decimal point (1.5)'], [',', 'Decimal comma (1,5)']], F.decimalComma ? ',' : '.', (v) => { F.decimalComma = v === ','; changed({ panel: true }); })),
+      field('Volume unit', cSeg('volu', [['ml', 'ml'], ['mL', 'mL']], F.volUnit, (v) => { F.volUnit = v; changed({ panel: true }); }))),
+    section('Axes and frame', null,
+      field('Frame', cSeg('frame', [['box', 'Box'], ['open', 'Open']], F.frame, (v) => { F.frame = v; changed({}); })),
+      field('Ticks', cSeg('tdir', [['out', 'Outside'], ['in', 'Inside']], F.ticksDir, (v) => { F.ticksDir = v; changed({}); }), cCheck('minor', 'Minor ticks', F.minorTicks, (v) => { F.minorTicks = v; changed({}); })),
+      field('Grid', cSelect('grid', [['off', 'Off'], ['y', 'Horizontal lines'], ['x', 'Vertical lines'], ['both', 'Both']], F.grid, (v) => { F.grid = v; changed({}); })),
+      field('Line width', cNum('axpt', F.axisPt, (v) => { if (isNum(v) && v > 0) { F.axisPt = clamp(v, 0.25, 4); changed({}); } }, { step: 0.25, min: 0.25, max: 4, label: 'Axis line width' }), unitSpan('pt')),
+      field('', cCheck('axcol', 'Color each y-axis like its curve', F.axisColor, (v) => { F.axisColor = v; changed({}); }))),
+    section('Legend', null,
+      field('Position', cSelect('leg', [['top', 'Above the plot'], ['inside', 'Inside the plot (drag to move)'], ['right', 'Right of the plot'], ['off', 'Off']], F.legend, (v) => { F.legend = v; changed({ panel: true }); })),
+      F.legend === 'inside' ? field('', cCheck('legbox', 'White box behind the legend', F.legendBox, (v) => { F.legendBox = v; changed({}); })) : null),
+    section('Colors', null,
+      field('Background', cColor('bg', F.bg, (v) => { F.bg = v; changed({}); }, 'Background color'), unitSpan('Text and axes'), cColor('ink', F.ink, (v) => { F.ink = v; changed({}); }, 'Text and axis color')),
+      field('Curve colors', h('div', { class: 'quick', style: { margin: 0 } },
+        h('button', { type: 'button', class: 'btn btn-small', onclick: () => applyPalette('classic') }, 'Classic'),
+        h('button', { type: 'button', class: 'btn btn-small', title: 'Okabe–Ito palette, readable with color vision deficiency', onclick: () => applyPalette('okabe') }, 'Colorblind-safe'),
+        h('button', { type: 'button', class: 'btn btn-small', onclick: () => applyPalette('gray') }, 'Grayscale')))),
+    section('Start over', null,
+      h('p', { class: 'hint' }, 'Style settings, curve colors and selections are remembered in this browser.'),
+      h('button', { type: 'button', class: 'btn btn-small', onclick: resetStyles }, 'Reset all styles')),
+  ];
+}
+function resetStyles() {
+  Prefs.reset();
+  state.fig = { ...DEFAULTS.fig, title: state.fig.title };
+  state.markers = { ...DEFAULTS.markers };
+  state.exportOpts = { ...DEFAULTS.exportOpts };
+  state.axes = {};
+  for (const r of state.runs) for (const c of r.curves) c.style = defaultStyle(c, r.index, c.roleIndex, false);
+  measureFont = '';
+  layoutCanvas();
+  changed({ panel: true, prefs: false });
+  toast('All styles are back to their defaults.');
+}
+
+/* Analyze tab */
+function panelAnalyze() {
+  if (!state.runs.length) return notLoaded();
+  const out = [];
+  const vis = visibleCurves(), mc = measureCurve(), r = state.measureResult;
+  const intro = state.mode === 'measure'
+    ? h('p', { class: 'hint' }, 'Drag across a peak in the figure.')
+    : h('p', { class: 'hint' }, h('button', { type: 'button', class: 'btn btn-small', onclick: () => setMode('measure') }, 'Measure'), ' then drag across a peak in the figure. Shortcut: M.');
+  let result;
+  if (!state.measure) result = null;
+  else if (!r || r.error) result = h('p', { class: 'hint' }, r ? r.error : '');
+  else {
+    result = [
+      h('dl', { class: 'kv' }, measureRows(r).map(([k, v]) => [h('dt', null, k), h('dd', null, v)])),
+      h('div', { class: 'quick' },
+        h('button', { type: 'button', class: 'btn btn-small', onclick: shadeMeasured }, 'Shade in figure'),
+        h('button', { type: 'button', class: 'btn btn-small', onclick: () => { addPeakLabel(r.curve, r.vMax); changed({ prefs: false }); toast('Label added at the maximum. Drag it to move it.'); } }, 'Label maximum'),
+        h('button', { type: 'button', class: 'btn btn-small', onclick: copyMeasure }, 'Copy values'),
+        h('button', { type: 'button', class: 'btn btn-small', onclick: clearMeasure }, 'Clear')),
+    ];
+  }
+  out.push(section('Measure a peak', null, intro,
+    field('Curve', cSelect('m-curve', vis.map((c) => [c.uid, legendLabel(c)]), mc && mc.uid, (v) => { state.measureOpts.curve = v; updateMeasure(); })),
+    field('Baseline', cSelect('m-base', baselineOptions(mc), state.measureOpts.baseline, (v) => { state.measureOpts.baseline = v; updateMeasure(); })),
+    result));
+  const mr = markerRun();
+  if (mr && mr.peakTables.length) out.push(section('UNICORN peak table', null, peakTableView(mr)));
+  if (mr && mr.runLog.length) {
+    const f = UIS.logFilter.trim().toLowerCase();
+    const items = mr.runLog.filter((e) => !f || e.text.toLowerCase().includes(f));
+    out.push(section('Run log', null,
+      cText('log-filter', UIS.logFilter, (v) => { UIS.logFilter = v; renderPanelSoon(); }, { placeholder: 'Filter, e.g. gradient or phase', label: 'Filter the run log' }),
+      h('p', { class: 'hint' }, 'Click an entry to mark that point in the figure.'),
+      h('div', { class: 'log' }, items.slice(0, 800).map((e) => {
+        const pinned = state.pinned && state.pinned.runId === mr.id && state.pinned.v === e.v && state.pinned.text === e.text;
+        return h('button', { type: 'button', 'aria-pressed': String(!!pinned), onclick: () => togglePin(mr, e) },
+          h('span', { class: 'lv' }, fmt(dispVT(mr, e.v, e.t), 2)), h('span', { class: `k-${e.kind}` }, e.text));
+      }))));
+  }
+  return out;
+}
+function peakTableView(run) {
+  const t = run.peakTables[0], xu = xUnit();
+  const dc = run.curves.find((c) => c.number === t.dataCurve);
+  return [
+    h('p', { class: 'hint' }, `From the UNICORN evaluation “${t.name}”${dc ? ` on ${dc.name}` : ''}. Click a row to measure that peak here.`),
+    h('table', { class: 'data' },
+      h('thead', null, h('tr', null, h('th', null, 'Peak'), h('th', null, `Max (${xu})`), h('th', null, `Height (${unitLabel(t.units.height)})`), h('th', null, `Area (${unitLabel(t.units.area).replace('*', '·')})`), h('th', null, '%'))),
+      h('tbody', null, t.peaks.map((pk, i) => h('tr', { style: { cursor: 'pointer' }, tabindex: '0', onclick: () => measureUnicornPeak(run, pk), onkeydown: (e) => { if (e.key === 'Enter') measureUnicornPeak(run, pk); } },
+        h('td', null, pk.name || String(i + 1)), h('td', null, fmt(dispVol(run, pk.vMax), 2)), h('td', null, fmtAuto(pk.height)), h('td', null, fmtAuto(pk.area)), h('td', null, fmt(pk.pct, 1)))))),
+    h('div', { class: 'quick' },
+      h('button', { type: 'button', class: 'btn btn-small', onclick: () => addUnicornPeakLabels(run) }, 'Label these peaks'),
+      h('button', { type: 'button', class: 'btn btn-small', onclick: () => { state.markers.peakFill = !state.markers.peakFill; changed({ panel: true }); } }, state.markers.peakFill ? 'Remove peak fill' : 'Fill peak areas')),
+  ];
+}
+function measureUnicornPeak(run, pk) {
+  const t = run.peakTables[0];
+  const dc = run.curves.find((c) => c.number === t.dataCurve);
+  const bc = run.curves.find((c) => c.number === t.baseCurve);
+  if (!dc) return;
+  if (!dc.style.visible) { dc.style.visible = true; persistCurve(dc); }
+  run.visible = true;
+  state.measureOpts.curve = dc.uid;
+  state.measureOpts.baseline = bc ? `curve:${bc.uid}` : 'linear';
+  const a = dispVol(run, pk.v0), b = dispVol(run, pk.v1);
+  state.measure = { a, b };
+  const pad = (b - a) * 0.6;
+  setView({ x0: a - pad, x1: b + pad });
+  renderNow();
+  updateMeasure();
+}
+function shadeMeasured() {
+  const r = state.measureResult;
+  if (!r || r.error) return;
+  const run = r.curve.run;
+  state.regions.push({ id: newId('rg'), runId: run.id, v0: volOfDisp(run, r.a), v1: volOfDisp(run, r.b), color: r.curve.style.color, opacity: 0.15, label: '' });
+  changed({ prefs: false });
+  toast('Region shaded. Change its color or add a label in the Markers tab.');
+}
+async function copyMeasure() {
+  const r = state.measureResult;
+  if (!r || r.error) return;
+  const text = measureRows(r).map(([k, v]) => `${k}\t${v}`).join('\n');
+  try { await navigator.clipboard.writeText(`${legendLabel(r.curve)}\n${text}`); toast('Values copied.'); }
+  catch (_) { toast('Copying is blocked in this browser window. Select the values in the panel instead.', true); }
+}
+function togglePin(run, e) {
+  const same = state.pinned && state.pinned.runId === run.id && state.pinned.v === e.v && state.pinned.text === e.text;
+  state.pinned = same ? null : { runId: run.id, v: e.v, t: e.t, text: e.text };
+  if (state.pinned) {
+    const X = dispVT(run, e.v, e.t), v = currentView();
+    if (X < v.x0 || X > v.x1) { const s = v.x1 - v.x0; pushHistory(); panTo(X - s / 2, X + s / 2); }
+  }
+  drawOverlay(); updateReadout(); renderPanel();
+}
+
+/* ---------------------------------------------------------------------
+   Export
+   --------------------------------------------------------------------- */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+function crc32(bytes) { let c = 0xFFFFFFFF; for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+async function pngWithDpi(blob, dpi) {
+  const src = new Uint8Array(await blob.arrayBuffer());
+  const ppm = Math.round(dpi / 0.0254);
+  const chunk = new Uint8Array(21), dv = new DataView(chunk.buffer);
+  dv.setUint32(0, 9); chunk.set([0x70, 0x48, 0x59, 0x73], 4);
+  dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1;
+  dv.setUint32(17, crc32(chunk.subarray(4, 17)));
+  const parts = [src.subarray(0, 8)];
+  const sdv = new DataView(src.buffer, src.byteOffset, src.byteLength);
+  let p = 8, done = false;
+  while (p + 12 <= src.length) {
+    const len = sdv.getUint32(p), type = String.fromCharCode(src[p + 4], src[p + 5], src[p + 6], src[p + 7]);
+    const end = p + 12 + len;
+    if (type !== 'pHYs') parts.push(src.subarray(p, end));
+    if (type === 'IHDR' && !done) { parts.push(chunk); done = true; }
+    p = end;
+  }
+  return new Blob(parts, { type: 'image/png' });
+}
+function exportSize() { return figureSizePx() || { W: disp.W, H: disp.H }; }
+function pngScale(dpi) {
+  const { W, H } = exportSize();
+  return Math.min(dpi / 96, 16000 / W, 16000 / H, Math.sqrt(160e6 / (W * H)));
+}
+async function renderPNG(dpi, transparent) {
+  const { W, H } = exportSize();
+  const s = pngScale(dpi);
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(W * s); cv.height = Math.round(H * s);
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+  drawFigure(new CanvasPainter(ctx), W, H, s, { transparent });
+  const blob = await new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('the image could not be encoded'))), 'image/png'));
+  return pngWithDpi(blob, Math.round(s * 96));
+}
+function renderSVG(transparent) {
+  const { W, H } = exportSize();
+  const p = new SvgPainter();
+  drawFigure(p, W, H, 3, { transparent });
+  const F = state.fig;
+  const phys = F.sizeMode === 'fixed' && (F.sizeUnit === 'cm' || F.sizeUnit === 'in') ? { w: F.width, h: F.height, u: F.sizeUnit } : null;
+  return p.toString(W, H, phys);
+}
+function buildCSV(range) {
+  const curves = visibleCurves(), view = currentView();
+  const comma = state.fig.decimalComma, sep = comma ? ';' : ',';
+  const q = (s) => (/[",;\n\r]/.test(String(s)) ? `"${String(s).replace(/"/g, '""')}"` : String(s));
+  const nf = (v, d) => (isNum(v) ? (comma ? v.toFixed(d).replace('.', ',') : v.toFixed(d)) : '');
+  const cols = [], h1 = [], h2 = [];
+  for (const c of curves) {
+    const T = xform(c.run), b = baseOf(c);
+    let i0 = 0, i1 = c.n - 1;
+    if (range === 'view' && monoOf(c)) { i0 = lowerBound(b, view.x0 / T.k + T.z); i1 = upperBound(b, view.x1 / T.k + T.z) - 1; }
+    const xs = [], ys = [];
+    for (let i = i0; i <= i1; i++) { xs.push((b[i] - T.z) * T.k); ys.push(c.y[i]); }
+    cols.push({ xs, ys, d: Math.max(3, c.precision + 1) });
+    const lab = legendLabel(c);
+    h1.push(q(lab), q(lab));
+    h2.push(q(xUnit()), q(unitLabel(c.unit)));
+  }
+  const n = Math.max(0, ...cols.map((c) => c.xs.length));
+  const lines = [h1.join(sep), h2.join(sep)];
+  for (let i = 0; i < n; i++) {
+    const row = [];
+    for (const c of cols) row.push(i < c.xs.length ? nf(c.xs[i], 4) : '', i < c.ys.length ? nf(c.ys[i], c.d) : '');
+    lines.push(row.join(sep));
+  }
+  return lines.join('\r\n') + '\r\n';
+}
+function defaultFileName() {
+  const base = (state.fig.titleOn && state.fig.title) || defaultTitle() || (state.runs[0] && state.runs[0].label) || 'chromatogram';
+  return base.replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, ' ').trim() || 'chromatogram';
+}
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+async function copyImage() {
+  const E = state.exportOpts;
+  try {
+    if (!navigator.clipboard || typeof ClipboardItem === 'undefined') throw new Error('unsupported');
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': renderPNG(E.dpi, E.transparent) })]);
+    toast('Figure copied. Paste it into your slides or document.');
+  } catch (_) {
+    toast('This browser window does not allow copying images. Use Export to save a PNG instead.', true);
+  }
+}
+function exportSizeText() {
+  const E = state.exportOpts, { W, H } = exportSize();
+  if (E.format === 'svg') {
+    const F = state.fig;
+    if (F.sizeMode === 'fixed' && F.sizeUnit !== 'px') return `Vector drawing, ${F.width} × ${F.height} ${F.sizeUnit}. Text stays editable in Illustrator, Inkscape or PowerPoint.`;
+    return `Vector drawing, ${W} × ${H} px. Text stays editable in Illustrator, Inkscape or PowerPoint.`;
+  }
+  const s = pngScale(E.dpi);
+  const pw = Math.round(W * s), ph = Math.round(H * s);
+  const cm = (px) => (px / (s * 96) * 2.54).toFixed(1);
+  const capped = s < E.dpi / 96 - 1e-6 ? ' Reduced to stay within the browser’s image size limit.' : '';
+  return `${pw} × ${ph} px, ${cm(pw)} × ${cm(ph)} cm at ${Math.round(s * 96)} dpi.${capped}`;
+}
+function openExport() {
+  if (!state.runs.length) return;
+  const dlg = ui.exportDlg, E = state.exportOpts;
+  const build = () => {
+    dlg.replaceChildren(
+      h('div', { class: 'dlg-head', id: 'exportTitle' }, 'Export'),
+      h('div', { class: 'dlg-body' },
+        field('Format', cSeg('ex-fmt', [['png', 'PNG image'], ['svg', 'SVG vector'], ['csv', 'CSV data']], E.format, (v) => { E.format = v; build(); })),
+        E.format === 'png' ? field('Resolution', cSelect('ex-dpi', [[150, '150 dpi'], [300, '300 dpi'], [600, '600 dpi'], [1200, '1200 dpi']], E.dpi, (v) => { E.dpi = +v; build(); })) : null,
+        E.format !== 'csv' ? field('', cCheck('ex-tr', 'Transparent background', E.transparent, (v) => { E.transparent = v; })) : null,
+        E.format === 'csv' ? [
+          field('Range', cSeg('ex-rng', [['view', 'Visible range'], ['all', 'Whole run']], E.csvRange, (v) => { E.csvRange = v; })),
+          h('p', { class: 'hint' }, `One x and y column per visible curve, x in ${xUnit()}.${state.fig.decimalComma ? ' Semicolon-separated with decimal commas.' : ''}`),
+        ] : h('p', { class: 'hint' }, exportSizeText()),
+        field('File name', cText('ex-name', UIS.exportName || defaultFileName(), (v) => { UIS.exportName = v; }, { label: 'File name' }))),
+      h('div', { class: 'dlg-foot' },
+        h('button', { type: 'button', class: 'btn left', onclick: () => dlg.close() }, 'Cancel'),
+        E.format === 'png' ? h('button', { type: 'button', class: 'btn', onclick: async () => { dlg.close(); await copyImage(); savePrefs(); } }, 'Copy image') : null,
+        h('button', { type: 'button', class: 'btn btn-primary', onclick: doExport }, 'Download')));
+  };
+  build();
+  dlg.showModal();
+}
+async function doExport() {
+  const E = state.exportOpts;
+  const name = (UIS.exportName || defaultFileName()).replace(/\.(png|svg|csv)$/i, '');
+  try {
+    if (E.format === 'png') download(await renderPNG(E.dpi, E.transparent), `${name}.png`);
+    else if (E.format === 'svg') download(new Blob([renderSVG(E.transparent)], { type: 'image/svg+xml' }), `${name}.svg`);
+    else download(new Blob(['\ufeff', buildCSV(E.csvRange)], { type: 'text/csv;charset=utf-8' }), `${name}.csv`);
+    ui.exportDlg.close();
+    savePrefs();
+    toast(`Saved ${name}.${E.format}`);
+  } catch (err) {
+    toast(`Export failed: ${err.message}`, true);
+  }
+}
+
+/* ---------------------------------------------------------------------
+   Loading files, chrome, init
+   --------------------------------------------------------------------- */
+let toastTimer = 0;
+function toast(msg, error = false) {
+  ui.toast.textContent = msg;
+  ui.toast.classList.toggle('error', !!error);
+  ui.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ui.toast.classList.remove('show'), error ? 7000 : 3200);
+}
+function showBusy(text) { ui.busy.textContent = text; ui.busy.classList.add('show'); }
+function hideBusy() { ui.busy.classList.remove('show'); }
+function updateFigSize() {
+  if (!state.runs.length) { ui.figSize.textContent = ''; return; }
+  const F = state.fig;
+  ui.figSize.textContent = F.sizeMode === 'fixed'
+    ? `${F.width} × ${F.height} ${F.sizeUnit}, shown at ${Math.round(disp.s * 100)} %`
+    : `${disp.W} × ${disp.H} px`;
+}
+function updateToolbar() {
+  ui.btn.back.disabled = !state.history.length;
+  ui.btn.reset.disabled = !state.view;
+  updateFigSize();
+}
+function updateChrome() {
+  const has = state.runs.length > 0;
+  ui.empty.hidden = has;
+  ui.fig.hidden = !has;
+  document.body.classList.toggle('has-run', has);
+  for (const b of [ui.btn.add, ui.btn.copy, ui.btn.export]) b.disabled = !has;
+  const name = ui.runTitle.querySelector('.run-name'), meta = ui.runTitle.querySelector('.run-meta');
+  if (!has) { name.textContent = 'No result open'; meta.textContent = ''; }
+  else if (state.runs.length === 1) {
+    const r = state.runs[0];
+    name.textContent = r.label;
+    meta.textContent = [r.method, r.system, fmtDate(r.created)].filter(Boolean).join(', ');
+  } else {
+    name.textContent = `${state.runs.length} runs`;
+    meta.textContent = state.runs.map((r) => r.label).join(', ');
+  }
+  updateToolbar();
+}
+async function openFiles(fileList, append) {
+  const files = [...(fileList || [])].filter(Boolean);
+  if (!files.length) return;
+  showBusy(files.length === 1 ? `Reading ${files[0].name}…` : `Reading ${files.length} files…`);
+  const parsed = [], errors = [];
+  for (const f of files) {
+    try {
+      const u8 = new Uint8Array(await f.arrayBuffer());
+      parsed.push(...(await Unicorn.parseArchive(u8, f.name)));
+    } catch (err) {
+      console.error(err);
+      errors.push(`${f.name}: ${err.message}`);
+    }
+  }
+  hideBusy();
+  if (parsed.length) ui.toast.classList.remove('show');
+  if (!parsed.length) { toast(errors.join(' ') || 'Nothing could be read from this file.', true); return; }
+  if (!append || !state.runs.length) {
+    state.runs = []; state.regions = []; state.annotations = []; state.axes = {};
+    state.measure = null; state.measureResult = null; state.pinned = null; state.markerRunId = null;
+    state.x.label = ''; state.x.cv = null; state.fig.title = '';
+    UIS.open.clear(); UIS.exportName = ''; UIS.logFilter = '';
+    const first = parsed[0];
+    if (!state.x.userSet) {
+      state.x.mode = first.layout.baseUnit === 'time' && first.hasTime ? 'time' : 'volume';
+      state.x.zero = !!(first.layout.zeroAtInjection && first.injections.length);
+    }
+    state.x.injIndex = Math.max(0, (first.layout.injectionNumber || 1) - 1);
+    if (state.x.mode === 'time' && !first.hasTime) state.x.mode = 'volume';
+  }
+  addRuns(parsed);
+  state.view = null; state.history = [];
+  updateChrome();
+  layoutCanvas();
+  renderNow();
+  renderPanel();
+  if (errors.length) toast(errors.join(' '), true);
+  else if (parsed.some((r) => r.warnings.length)) toast('Some curves could not be read. The Curves tab lists them.', true);
+}
+function askDrop(files) {
+  const dlg = ui.dropDlg;
+  $id('dropText').textContent = `${files.length === 1 ? `“${files[0].name}”` : `These ${files.length} files`} can replace the current figure or be added to it as an overlay for comparison.`;
+  $id('dropAdd').onclick = () => { dlg.close(); openFiles(files, true); };
+  $id('dropReplace').onclick = () => { dlg.close(); openFiles(files, false); };
+  $id('dropCancel').onclick = () => dlg.close();
+  dlg.showModal();
+}
+
+function init() {
+  ui.btn.open.addEventListener('click', () => { UIS.appendNext = false; ui.fileInput.click(); });
+  ui.btn.openEmpty.addEventListener('click', () => { UIS.appendNext = false; ui.fileInput.click(); });
+  ui.btn.add.addEventListener('click', () => { UIS.appendNext = true; ui.fileInput.click(); });
+  ui.btn.copy.addEventListener('click', copyImage);
+  ui.btn.export.addEventListener('click', openExport);
+  ui.btn.back.addEventListener('click', goBack);
+  ui.btn.reset.addEventListener('click', resetView);
+  ui.fileInput.addEventListener('change', () => {
+    const files = [...ui.fileInput.files], append = UIS.appendNext;
+    UIS.appendNext = false;
+    ui.fileInput.value = '';
+    openFiles(files, append);
+  });
+  for (const b of ui.modeSeg.querySelectorAll('button')) b.addEventListener('click', () => setMode(b.dataset.mode));
+  for (const b of ui.tabs.querySelectorAll('[role="tab"]')) b.addEventListener('click', () => setTab(b.dataset.tab));
+  ui.tabs.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const tabs = [...ui.tabs.querySelectorAll('[role="tab"]')];
+    const i = tabs.findIndex((t) => t.dataset.tab === state.tab);
+    const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    setTab(next.dataset.tab); next.focus();
+  });
+
+  const typing = (e) => e.target.closest && e.target.closest('input, select, textarea, dialog');
+  document.addEventListener('keydown', (e) => {
+    if (e.key === ' ' && !typing(e)) { spaceDown = true; if (e.target === document.body) e.preventDefault(); }
+    if (typing(e) || e.ctrlKey || e.metaKey || e.altKey || !state.runs.length) return;
+    const k = e.key;
+    if (k === 'z' || k === 'Z') setMode('zoom');
+    else if (k === 'p' || k === 'P') setMode('pan');
+    else if (k === 'm' || k === 'M') setMode('measure');
+    else if (k === '0' || k === 'Home') resetView();
+    else if (k === 'Backspace') { e.preventDefault(); goBack(); }
+    else if (k === 'Escape') { if (state.measure) clearMeasure(); else if (state.pinned) { state.pinned = null; drawOverlay(); updateReadout(); } }
+    else if (k === 'ArrowLeft') panBy(-0.15);
+    else if (k === 'ArrowRight') panBy(0.15);
+    else if (k === '+' || k === '=') zoomBy(0.75);
+    else if (k === '-' || k === '_') zoomBy(1 / 0.75);
+  });
+  document.addEventListener('keyup', (e) => { if (e.key === ' ') spaceDown = false; });
+  window.addEventListener('blur', () => { spaceDown = false; });
+
+  let dragDepth = 0;
+  const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
+  window.addEventListener('dragover', (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  window.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) document.body.classList.remove('dragging'); });
+  window.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    document.body.classList.remove('dragging');
+    const files = [...e.dataTransfer.files];
+    if (!files.length) return;
+    if (state.runs.length) askDrop(files); else openFiles(files, false);
+  });
+
+  new ResizeObserver(() => { layoutCanvas(); renderNow(); }).observe(ui.wrap);
+  window.addEventListener('resize', () => { layoutCanvas(); renderNow(); });
+
+  renderPanel();
+  updateChrome();
+  layoutCanvas();
+}
+
+window.ChromatogramStudio = { state, openFiles, renderPNG, renderSVG, buildCSV, computeMeasure, setView, setMode, setTab, renderNow, geo: () => geo, disp, Unicorn, measureUnicornPeak, applyPalette };
+init();
+</script>
+</body>
+</html>
